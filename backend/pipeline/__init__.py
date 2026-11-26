@@ -1,1 +1,1 @@
-"""DataLens analytical and ML pipeline package (Phase 1+ implementation)."""
+"""DataLens dataset acquisition, verification, analytical, and ML pipeline package."""

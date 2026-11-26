@@ -1,7 +1,7 @@
 # DataLens — Commercial & Customer Intelligence Workbench
 
 **Last updated:** 2026-11-26  
-**Current Stage:** Phase 1 — Batch 2 Complete (Tasks 1.1–1.7)
+**Current Stage:** Phase 2 — Official Dataset Download & Checksum Verification Complete (Tasks 2.1–2.2; Tasks 2.3+ Not Started)
 
 DataLens is a full-stack commercial and customer intelligence application built on the UCI **Online Retail II** dataset (`1,067,371` raw rows across `2009-12-01` through `2011-12-09`), designed around audited data lineage, precomputed DuckDB marts, two explicit analytical lenses (**Transaction Analysis** vs. **Identified-Customer Intelligence**), a typed FastAPI/Pydantic API, a React/TypeScript workbench, and a supporting 90-day purchase-inactivity risk model.
 
@@ -24,7 +24,9 @@ DataLens/
 │   ├── core/
 │   │   ├── config.py               # Shared Pydantic Settings configuration (DATALENS_* env vars)
 │   │   └── db.py                   # On-demand DuckDB connection helpers (no import-time connection)
-│   └── pipeline/                   # Analytical & ML pipeline package (Phase 2+)
+│   └── pipeline/
+│       ├── download.py             # Official UCI archive downloader with validation & overwrite guard
+│       └── verify.py               # SHA-256 integrity verification and source metadata recorder
 ├── frontend/
 │   ├── README.md                   # Frontend-specific commands
 │   ├── package.json                # React 19, Vite 8, TypeScript 6, ESLint 10, Prettier 3
@@ -34,13 +36,14 @@ DataLens/
 │   ├── .prettierrc                 # Prettier config
 │   └── src/                        # Minimal starter workbench UI
 ├── data/
-│   ├── metadata/                   # Upstream dataset metadata
+│   ├── metadata/
+│   │   └── online_retail_II.metadata.json  # Official UCI provenance & locally calculated SHA-256
 │   ├── raw/online_retail_II.xlsx   # Immutable source workbook (must not be modified)
 │   ├── processed/                  # Generated intermediate outputs (gitignored)
 │   └── marts/                      # Generated DuckDB marts (gitignored)
 ├── docs/
 │   ├── project_charter.md
-│   ├── roadmap_progress.md         # Master Phase 0 / Phase 1 progress record
+│   ├── roadmap_progress.md         # Master Phase 0–2+ progress record
 │   ├── decisions/
 │   │   ├── ADR-001-architecture.md
 │   │   └── ADR-002-analytics-lenses.md
@@ -49,7 +52,7 @@ DataLens/
 │   └── research/
 │       ├── dataset_card.md
 │       └── initial_data_quality_audit.md
-└── tests/                          # Automated backend & smoke test suite
+└── tests/                          # Automated backend, pipeline, and invariant tests
 ```
 
 ---
@@ -62,7 +65,7 @@ Configuration is environment-driven via `backend/core/config.py` (`Settings`, `D
 Copy-Item .env.example .env
 ```
 
-All paths (`DATALENS_RAW_XLSX_PATH`, `DATALENS_PROCESSED_DIR`, `DATALENS_MARTS_DIR`, `DATALENS_DUCKDB_PATH`) resolve relative to the repository root unless an explicit path override is provided. Never commit `.env` or real credentials.
+All paths (`DATALENS_RAW_XLSX_PATH`, `DATALENS_METADATA_PATH`, `DATALENS_PROCESSED_DIR`, `DATALENS_MARTS_DIR`, `DATALENS_DUCKDB_PATH`) resolve relative to the repository root unless an explicit path override is provided. Never commit `.env` or real credentials.
 
 ---
 
@@ -97,6 +100,22 @@ Verify health endpoint: `GET http://127.0.0.1:8000/health`.
 ```
 
 *(macOS / Linux test equivalent: `.venv/bin/python -m pytest`)*
+
+### Official Dataset Download & Verification (Phase 2 — Tasks 2.1–2.2)
+
+```powershell
+# Verify existing workbook size & SHA-256 against data/metadata/online_retail_II.metadata.json
+.\.venv\Scripts\python.exe -m backend.pipeline.verify --check
+
+# Re-record locally calculated metadata (requires --overwrite to replace existing JSON)
+.\.venv\Scripts\python.exe -m backend.pipeline.verify --record --overwrite
+
+# Download from UCI into a staging path (refuses to overwrite existing destination by default)
+.\.venv\Scripts\python.exe -m backend.pipeline.download --destination data/processed/online_retail_II.staging.xlsx
+```
+
+- `data/metadata/online_retail_II.metadata.json` records verified UCI attribution (`10.24432/C5CG6D`, `CC BY 4.0`) alongside the locally calculated SHA-256 digest and exact byte size (`45,622,278` bytes).
+- **Limitation:** UCI does not publish an official MD5, SHA-1, or SHA-256 checksum for this archive. The stored SHA-256 (`locally_calculated`) verifies local bit-for-bit integrity after capture rather than upstream publisher signing.
 
 ---
 

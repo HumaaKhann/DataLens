@@ -1,1 +1,1 @@
-"""DataLens FastAPI application package (to be implemented in Phase 4)."""
+"""DataLens FastAPI application package."""

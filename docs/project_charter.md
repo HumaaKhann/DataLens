@@ -26,16 +26,16 @@ Rather than hiding anomalies behind opaque scripts, DataLens makes data quality,
 
 Formal definitions and accounting reconciliation for commercial revenue metrics (gross sales, net revenue, cancellation rate, return rate) are pending the **Phase 4 metric dictionary**; `Quantity * Price` alone does not establish fully reconciled accounting revenue, and postage, fees, discounts, vouchers, and adjustments remain separately classified until verified.
 
-1. **Transaction & Commercial Analysis (Lens 1):** How do deduplicated commercial transaction lines (`1,015,088` strict-merchandise paid lines after removing `22,523` exact cross-sheet overlap rows), cancellations (`19,494` `C`-rows), order values, and market shares evolve over `2009-12-01` through `2011-12-09`, including the split between identified (`788,206`) and unidentified (`226,882`) merchandise lines?
-2. **Customer Behaviour & Repeat Purchasing (Lens 2):** Among identified customers with qualifying purchase events (excluding cancellations, `3,457` zero-price inventory adjustments, `6` bad-debt adjustments, and `TEST001`/`TEST002`), what is the distribution of purchase frequency (`4,234` multi-event vs. `1,618` single-event under strict merchandise rules) and inter-purchase intervals (`25.03`-day median; `17.20%` exceeding `90` days)?
+1. **Transaction & Commercial Analysis (Lens 1):** How do deduplicated commercial transaction lines (`1,014,994` confirmed-merchandise paid lines after removing `22,523` exact cross-sheet overlap rows and operational/voucher codes `23444`, `23574`, `22016`), cancellations (`19,494` `C`-rows), order values, and market shares evolve over `2009-12-01` through `2011-12-09`, including the split between identified (`788,113`) and unidentified (`226,881`) merchandise lines?
+2. **Customer Behaviour & Repeat Purchasing (Lens 2):** Among identified customers with qualifying purchase events (excluding cancellations, `3,457` zero-price inventory adjustments, `6` bad-debt adjustments, postage/packing/vouchers, and `TEST001`/`TEST002`), what is the distribution of purchase frequency (`4,234` multi-event vs. `1,618` single-event under confirmed merchandise rules) and inter-purchase intervals (`25.03`-day median; `17.20%` exceeding `90` days)?
 3. **Cohort Retention (Lens 2):** How do identified-customer acquisition cohorts retain qualifying purchase activity over subsequent monthly or periodic intervals?
 4. **RFM Segmentation (Lens 2):** How do identified customers segment by Recency, Frequency, and Monetary value under explicitly defined qualifying purchase-event and Phase 4 monetary rules?
-5. **Product Performance & Returns (Lens 1):** Which of the `5,106` legitimate merchandise `StockCode`s (numeric and alphanumeric) drive unit volume and commercial value, which experience elevated cancellation activity, and how do non-merchandise items reconcile separately?
+5. **Product Performance & Returns (Lens 1):** Which of the `4,736` confirmed merchandise `StockCode`s (numeric and verified legacy alphanumeric) drive unit volume and commercial value, which experience elevated cancellation activity, and how do operational, voucher, and `369` unresolved zero-price codes reconcile separately?
 6. **Concentration & Seasonality (Lens 1 & Lens 2):** How concentrated is activity across top products, countries, and identified customers, and how do Q4 holiday spikes and weekday trading patterns (e.g., near-absent Saturday trading) shape volume?
 7. **Supporting ML Objective — 90-Day Purchase-Inactivity Risk (Lens 2):**
    - **Objective:** Predict whether an eligible customer makes **no qualifying purchase during the next 90 days**.
    - **Explicit Distinction from Permanent Churn:** Purchase inactivity in the next 90 days is **not** permanent churn. Phase 0 evidence across `30,742` repeat-buyer intervals shows **`17.20%`** of natural inter-purchase gaps exceed `90` days, and cutoff inactivity rates vary across seasons (`46.68%` at `2011-09-09` vs. `58.88%` at `2011-06-10` for `>=2` prior purchases).
-   - **Scope Guardrail:** Final eligibility thresholds, temporal split design, and model performance remain unverified until Phase 1–3 implementation and evaluation.
+   - **Scope Guardrail:** Final eligibility thresholds, temporal split design, and model performance remain unverified until downstream pipeline and modeling implementation and evaluation.
 
 ---
 
@@ -44,7 +44,7 @@ Formal definitions and accounting reconciliation for commercial revenue metrics 
 ### 4.1 In Scope
 - **Phase 0 Research & Governance:** Dataset card, comprehensive data quality audit, Phase 0 baseline cleaning policy, project charter, and foundational ADRs.
 - **Reproducible Analytical Pipeline (`Python`, `Pandas`, `NumPy`, `SQL`, `DuckDB`):** Read-only ingestion of `data/raw/online_retail_II.xlsx`, source-sheet provenance (`source_sheet`, `excel_row`), `100%` row-disposition accounting across all `1,067,371` raw rows, and precomputed DuckDB marts.
-- **Dual Analytical Lenses ([ADR-002](file:///c:/Users/Nahila/Documents/DevProjects/Personal/DataLens/docs/decisions/ADR-002-analytics-lenses.md)):** Explicit separation between Lens 1 (Transaction Analysis) and Lens 2 (Identified-Customer Intelligence).
+- **Dual Analytical Lenses ([ADR-002](./decisions/ADR-002-analytics-lenses.md)):** Explicit separation between Lens 1 (Transaction Analysis) and Lens 2 (Identified-Customer Intelligence).
 - **Statistical & ML Pipeline (`statistics`, `scikit-learn`):** Offline training and leakage-free temporal evaluation of the 90-day purchase-inactivity risk model.
 - **Backend API (`FastAPI`, `Pydantic`):** Typed REST endpoints reading precomputed DuckDB marts.
 - **Frontend Workbench (`React`, `TypeScript`):** Interactive commercial and customer intelligence UI.
@@ -52,9 +52,9 @@ Formal definitions and accounting reconciliation for commercial revenue metrics 
 
 ### 4.2 Explicit Exclusions
 - **No Raw Data Mutation:** `data/raw/online_retail_II.xlsx` must never be modified, renamed, moved, or deleted.
-- **No Unnecessary Infrastructure:** No Spark, Kafka, Airflow/Dagster, Kubernetes, or external cloud data warehouses ([ADR-001](file:///c:/Users/Nahila/Documents/DevProjects/Personal/DataLens/docs/decisions/ADR-001-architecture.md)).
+- **No Unnecessary Infrastructure:** No Spark, Kafka, Airflow/Dagster, Kubernetes, or external cloud data warehouses ([ADR-001](./decisions/ADR-001-architecture.md)).
 - **No Multi-Tenant SaaS Overhead:** No auth/billing portals or speculative microservices.
-- **No Unverified Claims:** No claims of permanent churn certainty, final model performance, or fully reconciled accounting revenue prior to Phase 3 evaluation and the Phase 4 metric dictionary.
+- **No Unverified Claims:** No claims of permanent churn certainty, final model performance, or fully reconciled accounting revenue prior to empirical model evaluation and the formal metric dictionary.
 
 ---
 
@@ -72,7 +72,7 @@ Formal definitions and accounting reconciliation for commercial revenue metrics 
 
 ## 6. Planned Deliverables
 
-*Phase 0 documentation deliverables are complete; Phase 1–5 implementation phases remain to be executed:*
+*Phase 0 baseline documentation deliverables are complete; see [roadmap_progress.md](./roadmap_progress.md) for current task execution status:*
 
 1. **Phase 0 — Project Definition & Dataset Audit (Complete):**
    - `docs/project_charter.md`
@@ -81,11 +81,11 @@ Formal definitions and accounting reconciliation for commercial revenue metrics 
    - `docs/methodology/cleaning_policy.md`
    - `docs/decisions/ADR-001-architecture.md`
    - `docs/decisions/ADR-002-analytics-lenses.md`
-2. **Subsequent Planned Phases (Not Yet Started):**
-   - Phase 1: Resolve open cleaning items (`M`, `71` identified zero-price rows, wholesale outliers) and implement tested Python/DuckDB pipeline.
-   - Phase 2–3: Build customer marts and execute leakage-free 90-day purchase-inactivity modeling & evaluation.
-   - Phase 4: Finalize formal metric dictionary, FastAPI + Pydantic service layer, and benchmark representative workloads.
-   - Phase 5: React + TypeScript workbench UI, end-to-end tests, and CI polish.
+2. **Subsequent Implementation Roadmap:**
+   - **Infrastructure Foundation (Phase 1):** Repository layout, Git/ignores, Python dependencies, FastAPI health shell, DuckDB/settings core, React + Vite + strict TypeScript shell, and quality tooling.
+   - **Data Acquisition, Cleaning & Analytical Pipeline (Phase 2+):** Verified official download/checksum provenance, resolution of open cleaning items (`M`, `71` identified zero-price rows, wholesale outliers), `100%`-reconciled ingestion, and precomputed DuckDB commercial/customer marts.
+   - **Modeling & Evaluation:** Leakage-free 90-day purchase-inactivity modeling, temporal validation, and calibration outputs.
+   - **Metric Dictionary, API & Interactive Workbench:** Formal metric dictionary, analytical FastAPI + Pydantic endpoints, benchmarked queries, interactive React + TypeScript views, and CI verification.
 
 ---
 

@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     api_port: int = 8000
 
     raw_xlsx_path: Path = Path("data/raw/online_retail_II.xlsx")
+    metadata_path: Path = Path("data/metadata/online_retail_II.metadata.json")
     processed_dir: Path = Path("data/processed")
     marts_dir: Path = Path("data/marts")
     duckdb_path: Path = Path("data/marts/datalens.duckdb")
@@ -38,6 +39,10 @@ class Settings(BaseSettings):
     @property
     def resolved_raw_xlsx_path(self) -> Path:
         return self.resolve_path(self.raw_xlsx_path)
+
+    @property
+    def resolved_metadata_path(self) -> Path:
+        return self.resolve_path(self.metadata_path)
 
     @property
     def resolved_duckdb_path(self) -> Path:

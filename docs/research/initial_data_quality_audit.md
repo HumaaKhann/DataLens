@@ -10,8 +10,8 @@
 ## Audit Labelling Convention
 
 - **Verified Finding:** Directly observed count, intersection, type, or example from read-only workbook inspection, reconciled to sheet totals.
-- **Preliminary Interpretation:** Evidence-backed analytical interpretation subject to Phase 1–4 policy or metric-dictionary finalization.
-- **Unresolved Question:** Item requiring further investigation or explicit business-rule decision before Phase 1–4 implementation.
+- **Preliminary Interpretation:** Evidence-backed analytical interpretation subject to downstream cleaning, modeling, or metric-dictionary finalization.
+- **Unresolved Question:** Item requiring further investigation or explicit business-rule decision before downstream pipeline or modeling implementation.
 
 ---
 
@@ -172,51 +172,58 @@
 
 ---
 
-## 6. Complete `StockCode` Classification (`5,131` Uppercased Codes, Verified)
+## 6. Evidence-Based `StockCode` Classification (`5,131` Uppercased Codes, Re-Verified)
 
-Normalizing via `str(StockCode).strip().upper()` resolves `174` case/whitespace collisions (`5,305` raw -> `5,304` stripped -> **`5,131`** canonical codes).
+Normalizing via `str(StockCode).strip().upper()` resolves `174` case/whitespace collisions (`5,305` raw -> `5,304` stripped -> **`5,131`** canonical codes). Reproducible evidence-based auditing in [`backend/pipeline/audit.py`](../../backend/pipeline/audit.py) removes the earlier unverified alphanumeric fallback (`merchandise_other_alpha`) and evaluates description, quantity, price, and invoice patterns for every code:
+
+- **Format alone does not prove merchandise:** Three 5-digit numeric codes represent non-merchandise operational/voucher records: **`22016`** (`3` rows, `'Dotcomgiftshop Gift Voucher £100.00'`), **`23444`** (`81` rows, `'Next Day Carriage'`, `80` identified), and **`23574`** (`17` rows, `'PACKING CHARGE'`, `16` identified).
+- **Unpriced codes are never assumed to be merchandise:** Out of `5,131` canonical codes, **`369`** codes (`387` raw rows, **`0`** `Price > 0` rows, **`0`** `Customer ID` rows) have zero priced sales (`349` zero-price-only standard-format codes—comprising `333` null-description codes, `14` warehouse write-off/adjustment note codes such as `'rex use'`/`'given away'`/`'damages'`/`'lost'`, and `2` unpriced named entries `23001` `'TRAVEL CARD WALLET DOTCOMGIFTSHOP'` and `49031B` `'CHROME EURO HOOK 20cm'`; **`18`** zero-price-only `DCGS*` codes with empty or `'ebay'` descriptions; plus `GIFT` and `C3`). All `369` codes, as well as any unknown code outside curated classifications, classify strictly as `unresolved_ambiguous`.
 
 | Category | Distinct Codes | Total Rows | `Quantity > 0` | `Quantity < 0` | `Price > 0` | `Price == 0` | `Price < 0` | `Customer ID` Present | Examples / Notes |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| `merchandise_numeric` | 3,590 | 932,385 | 914,051 | 18,334 | 928,048 | 4,337 | 0 | 729,813 | 5-digit numeric SKUs |
-| `merchandise_5d_alpha` | 1,480 | 128,893 | 125,516 | 3,377 | 127,114 | 1,779 | 0 | 90,813 | 5-digit + 1–3 letters (e.g., `85123A`, `85099B`) |
-| `merchandise_other_alpha` | 36 | 180 | 150 | 30 | 145 | 35 | 0 | 21 | `DCGS*`, `DCGSSBOY`, `DCGSSGIRL`, `PADS`, `SP1002` |
-| `postage_carriage` | 3 | 3,850 | 3,611 | 239 | 3,833 | 17 | 0 | 2,294 | `POST` (2,122), `DOT` (1,446), `C2` (282) |
-| `manual` | 1 | 1,426 | 889 | 537 | 1,419 | 7 | 0 | 1,115 | `M` (`Manual`) |
-| `discount` | 1 | 177 | 5 | 172 | 177 | 0 | 0 | 174 | `D` (`Discount`) |
-| `fee_commission` | 3 | 161 | 39 | 122 | 161 | 0 | 0 | 54 | `BANK CHARGES` (102), `AMAZONFEE` (43), `CRUK` (16) |
-| `sample` | 1 | 104 | 3 | 101 | 104 | 0 | 0 | 0 | `S` (`SAMPLES`) |
-| `gift_voucher` | 9 | 100 | 99 | 1 | 78 | 22 | 0 | 0 | `GIFT_0001_10`..`GIFT_0001_90` |
-| `adjustment` | 3 | 76 | 45 | 31 | 71 | 0 | 5 | 64 | `ADJUST` (67), `B` (6), `ADJUST2` (3) |
-| `test` | 2 | 17 | 13 | 4 | 14 | 3 | 0 | 16 | `TEST001` (15), `TEST002` (2) |
-| `unresolved` | 2 | 2 | 0 | 2 | 0 | 2 | 0 | 0 | `GIFT` (row `83306`, `Qty=-9`), `C3` (row `302043`, `Qty=-4999`) |
+| `confirmed_merchandise` | 4,736 | 1,060,972 | 1,039,556 | 21,416 | 1,055,210 | 5,762 | 0 | 820,551 | `4,718` priced standard codes + `18` verified legacy alpha (`DCGS*`, `DCGSSBOY`, `DCGSSGIRL`, `PADS`*, `SP1002`) |
+| `postage_and_carriage` | 5 | 3,948 | 3,706 | 242 | 3,929 | 19 | 0 | 2,390 | `POST` (2,122), `DOT` (1,446), `C2` (282), `23444` `Next Day Carriage` (81), `23574` `PACKING CHARGE` (17) |
+| `fees_and_commissions` | 3 | 161 | 39 | 122 | 161 | 0 | 0 | 54 | `BANK CHARGES` (102), `AMAZONFEE` (43), `CRUK` (16) |
+| `discounts_and_adjustments` | 4 | 253 | 50 | 203 | 248 | 0 | 5 | 238 | `D` (177), `ADJUST` (67), `B` (6 bad debt), `ADJUST2` (3) |
+| `samples` | 1 | 104 | 3 | 101 | 104 | 0 | 0 | 0 | `S` (`SAMPLES`) |
+| `gift_vouchers` | 10 | 103 | 102 | 1 | 79 | 24 | 0 | 0 | `GIFT_0001_10`..`GIFT_0001_90` (100), `22016` (`£100` Gift Voucher, 3) |
+| `test_records` | 2 | 17 | 13 | 4 | 14 | 3 | 0 | 16 | `TEST001` (15), `TEST002` (2) |
+| `other_confirmed_operational` | 1 | 1,426 | 889 | 537 | 1,419 | 7 | 0 | 1,115 | `M` (`Manual`) |
+| `unresolved_ambiguous` | 369 | 387 | 63 | 324 | 0 | 387 | 0 | 0 | `349` zero-price-only standard codes, `18` zero-price-only `DCGS*`, `GIFT` (row `83306`), `C3` (row `302043`) |
 | **Total** | **5,131** | **1,067,371** | **1,044,421** | **22,950** | **1,061,164** | **6,202** | **5** | **824,364** | — |
+
+*\*Note on `PADS` (`19` raw rows, `cust=19`): All `19` rows carry product description `'PADS TO MATCH ALL CUSHIONS'`, including `17` positive paid rows priced at nominal `0.001`, `1` `Price == 0` row, and `1` cancellation `C513477` at `36.6`. Section 7 reports exact sensitivity both with and without `PADS`.*
 
 ---
 
-## 7. Customer Coverage, Candidate Purchase Rules, and Inactivity Feasibility
+## 7. Customer Coverage, Multi-Timestamp Invoices, and Inactivity Feasibility
 
-### 7.1 Raw Baseline vs. Candidate Qualifying Merchandise Rules (Verified)
+### 7.1 Corrected Confirmed-Merchandise Purchase Rules & Sensitivities (Verified)
 
-Qualifying candidate purchase-event definition tested: `Customer ID` present, `Invoice` non-`C`/non-`A`, `Quantity > 0`, `Price > 0`, `StockCode` in `merchandise` (`5,106` codes), grouped by distinct `Invoice`:
+Qualifying candidate purchase-event definition tested: `Customer ID` present, `Invoice` non-`C`/non-`A`, `Quantity > 0`, `Price > 0`, `StockCode` in **`confirmed_merchandise`** (`4,736` codes), grouped by distinct `Invoice` to represent distinct purchasing occasions rather than raw basket line counts:
 
-| Metric | Raw All Events | Strict Merchandise (Raw Combined) | Strict Merchandise (8-Col Overlap Deduped) | Merchandise + `M` (`Manual`, Deduped) |
-| :--- | ---: | ---: | ---: | ---: |
-| Qualifying line rows | 824,364 | 802,651 | 788,206 | 788,897 |
-| Unique identified customers | **5,942** | **5,852** (`-90`) | **5,852** | **5,868** |
-| Multi-event customers (`>=2` invoices) | 4,481 | 4,234 (`-247`) | 4,234 | 4,244 |
-| Single-event customers (`1` invoice) | 1,461 | 1,618 (`+157`) | 1,618 | 1,624 |
-| Observed span `>= 30 / 60 / 90` days | `4,057 / 3,842 / 3,649` | `3,985 / 3,781 / 3,588` | `3,985 / 3,781 / 3,588` | `3,986 / 3,783 / 3,589` |
-| Observed span `>= 180 / 270 / 365 / 450` days | `3,185 / 2,740 / 2,301 / 1,773` | `3,127 / 2,692 / 2,254 / 1,739` | `3,127 / 2,692 / 2,254 / 1,739` | `3,131 / 2,695 / 2,257 / 1,744` |
-| Median observed activity span (days) | **225.02** | **223.00** | **223.00** | **221.47** |
-| Last event `>= 90d` before `2011-12-09 12:50` | 3,024 | 2,967 | 2,967 | 2,981 |
+| Metric | Raw All Events | Confirmed Merch (Raw Combined) | Confirmed Merch (Overlap Deduped) | Confirmed Merch Excl. `PADS` (Deduped) | Confirmed Merch + `M` (`Manual`, Deduped) |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Qualifying line rows (Lens 2) | 824,364 | 802,558 | **788,113** (`-93` vs. Phase 0) | 788,096 (`-17`) | 788,804 (`+691`) |
+| Unique identified customers | **5,942** | **5,852** | **5,852** | **5,852** | **5,868** (`+16`) |
+| Multi-event customers (`>=2` invoices) | 4,481 | 4,234 | **4,234** | 4,234 | 4,244 (`+10`) |
+| Single-event customers (`1` invoice) | 1,461 | 1,618 | **1,618** | 1,618 | 1,624 (`+6`) |
+| Median observed activity span (days) | **225.02** | **223.00** | **223.00** | **223.00** | **221.47** |
+| Repeat-purchase intervals (`>=2` events) | — | — | **30,742** | **30,742** | **30,905** |
+| Intervals exceeding `90` days | — | — | **17.20%** | **17.20%** | **17.12%** |
 
-*(Note: Lens 1 paid merchandise lines across all customers total `1,037,021` raw / `1,015,088` overlap-deduped, leaving `234,370` raw / `226,882` deduped unidentified paid merchandise lines.)*
+*(Note: Under confirmed-merchandise rules, excluding `23444`, `23574`, and `22016` reduces Lens 1 paid lines from `1,037,021` to `1,036,927` raw / **`1,014,994`** overlap-deduped, leaving `234,369` raw / **`226,881`** deduped unidentified confirmed-merchandise lines; Lens 2 paid lines fall by `93` rows from `788,206` to **`788,113`**, while customer counts, spans, intervals, and cutoff rates remain identical because all affected identified customers also purchased confirmed merchandise.)*
 
-### 7.2 90-Day Purchase-Inactivity Target Feasibility & Limitations (Preliminary)
+### 7.2 Multi-Timestamp Invoice Investigation & Analytical Assumption (`83` Invoices, Verified)
 
-- **Inter-purchase interval distribution** (`30,742` repeat intervals under Strict Merchandise Deduped): `P25 = 7.02` days, `Median = 25.03` days, `P75 = 62.08` days, `P90 = 135.97` days. **`17.20%`** of observed inter-purchase intervals exceed `90` days.
-- **Temporal cutoff sensitivity (90-day forward window):**
+- **Observed Fact:** Exactly **`83`** deduplicated `Invoice`s (`82` digit-only invoices plus cancellation `C545569`; **`65`** customer-identified and `18` unidentified) span **two distinct minute-resolution `InvoiceDate` timestamps** (`80` separated by `60` seconds / `1` minute, `1` by `120`s [`521901`, identified], `1` by `240`s [`520878`, unidentified], and `1` by `540`s [`529368`, unidentified]). Multi-item order entry crossed a calendar-minute boundary; the source workbook records line-item entry timestamps rather than a single header timestamp.
+- **Explicit Analytical Assumption:** When grouping line items by `Invoice` into single customer purchase events, DataLens selects the **earliest timestamp (`min(InvoiceDate)`)** as an explicit convention representing order-entry initiation rather than a dataset-native header field.
+- **Sensitivity (`min` vs. `max` `InvoiceDate`):** Across all `65` identified multi-timestamp invoices, the maximum difference between `min` and `max` is `2` minutes (`~0.0014` days). Switching from `min(InvoiceDate)` to `max(InvoiceDate)` leaves all verified customer counts (`5,852`, `4,234`, `1,618`), median activity span (`223.00` days), repeat intervals (`30,742`), `>90`-day interval rate (`17.20%`), and all four cutoff inactivity rates unchanged to two decimal places.
+
+### 7.3 90-Day Purchase-Inactivity Target Feasibility & Limitations (Preliminary)
+
+- **Inter-purchase interval distribution** (`30,742` repeat intervals under Confirmed Merchandise Deduped): **`17.20%`** of observed inter-purchase intervals exceed `90` days (earlier Phase 0 quartile checks on the same `30,742` intervals: `P25 = 7.02`d, `Median = 25.03`d, `P75 = 62.08`d, `P90 = 135.97`d).
+- **Temporal cutoff sensitivity (90-day forward window, verified via `backend.pipeline.audit`):**
 
 | Cutoff Timestamp | Outcome End | Eligible (`>=1` prior) | Inactive 90d (`>=1` prior) | Eligible (`>=2` prior) | Inactive 90d (`>=2` prior) |
 | :--- | :--- | ---: | ---: | ---: | ---: |
@@ -225,4 +232,4 @@ Qualifying candidate purchase-event definition tested: `Customer ID` present, `I
 | `2011-08-10 12:50` | `2011-11-08 12:50` | 5,154 | 3,138 (`60.88%`) | 3,591 | 1,828 (`50.91%`) |
 | `2011-09-09 12:50` | `2011-12-08 12:50` | 5,254 | 2,971 (`56.55%`) | 3,680 | 1,718 (`46.68%`) |
 
-**Assessment & Unresolved Constraints:** The dataset supports framing a **90-day purchase-inactivity** binary target (predicting whether an eligible customer makes no qualifying purchase in the next 90 days—explicitly distinct from permanent churn given `17.20%` >90-day repeat intervals), but substantial seasonal shifts across cutoffs (`46.68%` in Q4 vs. `58.88%` in summer for `>=2` prior purchases) and unresolved rules (`M` Manual, `71` zero-price identified rows, wholesale reversals) preclude final sample-size or model-performance claims in Phase 0.
+**Assessment & Unresolved Constraints:** The corrected confirmed-merchandise baseline preserves feasibility for framing a **90-day purchase-inactivity** binary target (predicting whether an eligible customer makes no qualifying purchase in the next 90 days—explicitly **not** permanent or subscription churn, given `17.20%` `>90`-day natural repeat gaps). Seasonal cutoff swings (`46.68%` in Q4 vs. `58.88%` in summer for `>=2` prior purchases) and unresolved rules (`M` Manual, nominal-priced `PADS`, `71` zero-price identified rows, wholesale reversals) still preclude final sample-size or model-performance claims prior to downstream modeling.

@@ -12,7 +12,7 @@ DataLens is a commercial and customer intelligence workbench built over the **On
 
 The architecture must support:
 - Auditable, non-destructive cleaning and classification preserving `source_sheet` and `excel_row` provenance across all `1,067,371` rows.
-- Two distinct analytical lenses (Lens 1: Transaction Analysis and Lens 2: Identified-Customer Intelligence per [ADR-002](file:///c:/Users/Nahila/Documents/DevProjects/Personal/DataLens/docs/decisions/ADR-002-analytics-lenses.md)).
+- Two distinct analytical lenses (Lens 1: Transaction Analysis and Lens 2: Identified-Customer Intelligence per [ADR-002](./ADR-002-analytics-lenses.md)).
 - Interactive exploration of commercial transaction views, cohorts, RFM segments, product returns, concentration, and seasonality.
 - A supporting `scikit-learn` 90-day purchase-inactivity risk model (predicting whether an eligible customer makes no qualifying purchase during the next 90 days).
 - Portfolio-grade engineering clarity, automated testing, and CI without operational bloat.
@@ -25,7 +25,7 @@ Adopt a **five-part architecture** tailored to a single-node ~1.07M-row dataset:
 
 1. **Analytical Pipeline (`Python`, `Pandas`, `NumPy`, `SQL`, `DuckDB`):**
    - Reads `data/raw/online_retail_II.xlsx` strictly in read-only mode, preserving both source worksheets and source-sheet provenance (`source_sheet`, `excel_row`).
-   - Applies version-controlled cleaning and `StockCode` normalization/classification rules ([cleaning_policy.md](file:///c:/Users/Nahila/Documents/DevProjects/Personal/DataLens/docs/methodology/cleaning_policy.md)), producing row-level disposition audits reconciling all `1,067,371` raw rows.
+   - Applies version-controlled cleaning and `StockCode` normalization/classification rules ([cleaning_policy.md](../methodology/cleaning_policy.md)), producing row-level disposition audits reconciling all `1,067,371` raw rows.
    - Materializes cleaned fact/dimension tables and **precomputed analytical marts** inside **DuckDB**.
 2. **Statistical and ML Pipeline (`statistics`, `scikit-learn`):**
    - Consumes leakage-safe, post-cleaning identified-customer tables from DuckDB.
@@ -78,4 +78,4 @@ Adopt a **five-part architecture** tailored to a single-node ~1.07M-row dataset:
 - Exact persistence layout for marts (single `.duckdb` file vs. DuckDB database backed by versioned Parquet intermediates).
 - Concurrency/read-only connection handling for DuckDB inside FastAPI workers.
 - Exact boundary between pre-aggregated mart tables and parameterized DuckDB SQL queries for interactive UI filters.
-- Python environment/packaging standard and whether an optional containerized run configuration will be provided alongside native local execution.
+- Python environment/packaging standard (`pyproject.toml` + `requirements.txt`) was established in Phase 1; optional containerized deployment remains undecided.
