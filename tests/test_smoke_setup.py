@@ -1,7 +1,7 @@
-"""Phase 1 Batch 1 smoke tests for repository layout, raw dataset presence, and environment imports."""
+"""Phase 1 smoke tests for repository layout, raw dataset presence, and environment imports."""
+
 from importlib import import_module
 from pathlib import Path
-
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -9,8 +9,15 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 def test_required_directories_and_raw_workbook_exist() -> None:
     expected_paths = [
         REPO_ROOT / "backend" / "app" / "__init__.py",
+        REPO_ROOT / "backend" / "app" / "main.py",
+        REPO_ROOT / "backend" / "app" / "routers" / "health.py",
+        REPO_ROOT / "backend" / "core" / "config.py",
+        REPO_ROOT / "backend" / "core" / "db.py",
         REPO_ROOT / "backend" / "pipeline" / "__init__.py",
         REPO_ROOT / "frontend" / "README.md",
+        REPO_ROOT / "frontend" / "package.json",
+        REPO_ROOT / "frontend" / "tsconfig.json",
+        REPO_ROOT / "frontend" / "vite.config.ts",
         REPO_ROOT / "data" / "raw" / "online_retail_II.xlsx",
         REPO_ROOT / "data" / "metadata",
         REPO_ROOT / "data" / "processed",
@@ -40,6 +47,7 @@ def test_core_dependencies_import() -> None:
         "openpyxl",
         "fastapi",
         "pydantic",
+        "pydantic_settings",
         "uvicorn",
         "httpx",
         "sklearn",

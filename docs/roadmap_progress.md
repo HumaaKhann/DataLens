@@ -1,10 +1,10 @@
 # DataLens — Project Roadmap & Progress Record
 
 **Last updated:** 2026-11-26  
-**Current Stage:** Phase 1 — Batch 1 Complete (Tasks 1.1–1.3); Tasks 1.4–1.7 Pending
+**Current Stage:** Phase 1 — Infrastructure Complete (Tasks 1.1–1.7 Verified; Ready for Review)
 
 > [!NOTE]
-> No pre-existing checklist file was present in the repository at the start of Phase 1. This file records verified completion status strictly based on executed deliverables and verification checks.
+> No standalone 80-task master checklist file was present in the repository at project initialization. This file preserves the Phase 0 and Phase 1 task numbering and records verified completion status strictly from executed checks.
 
 ---
 
@@ -22,14 +22,14 @@
 
 ---
 
-## Phase 1 — Foundation, Pipeline & DuckDB Marts (**IN PROGRESS**)
+## Phase 1 — Project Foundation & Infrastructure (**COMPLETE — Tasks 1.1–1.7**)
 
-| Task | Description | Status | Verification / Notes |
+| Task | Description | Status | Verified Evidence |
 | :--- | :--- | :--- | :--- |
-| **1.1** | Repository structure | **Complete** | `backend/` (`app/`, `pipeline/`), `frontend/`, `data/` (`raw/`, `metadata/`, `processed/`, `marts/`), `tests/`, and configuration files created with Phase 0 docs and raw workbook preserved. |
-| **1.2** | Git and `.gitignore` | **Complete** | Git initialized at repo root; `.gitignore` protects `.venv/`, `.env`, caches, generated datasets/marts, and credentials while explicitly preserving `data/raw/online_retail_II.xlsx` (`git check-ignore` verified). |
-| **1.3** | Python environment and dependencies | **Complete** | `.venv` created (`Python 3.14.7`); `pandas`, `numpy`, `duckdb`, `openpyxl`, `fastapi`, `pydantic`, `uvicorn`, `httpx`, `scikit-learn`, `pytest` installed, frozen to `requirements.txt`, documented in `pyproject.toml` and `README.md`, and verified via imports + `pytest`. |
-| **1.4** | Data ingestion & raw profiling/validation | **Pending** | Not started in Batch 1. |
-| **1.5** | Cleaning & classification pipeline implementation | **Pending** | Not started in Batch 1 (must resolve open `M` / `71` zero-price / outlier rules first). |
-| **1.6** | DuckDB analytical marts & Lens 1/Lens 2 tables | **Pending** | Not started in Batch 1. |
-| **1.7** | Pipeline tests & reconciliation checks | **Pending** | Not started in Batch 1. |
+| **1.1** | Repository structure | **Complete** | `backend/` (`app/`, `core/`, `pipeline/`), `frontend/`, `data/` (`raw/`, `metadata/`, `processed/`, `marts/`), `tests/`, and configuration files created with Phase 0 docs and raw workbook preserved. |
+| **1.2** | Git and `.gitignore` | **Complete** | Git initialized (`1546499`); `.gitignore` protects `.venv/`, `.env`, `node_modules/`, `dist/`, caches, generated datasets/marts, and credentials while preserving `data/raw/online_retail_II.xlsx`. |
+| **1.3** | Python environment and dependencies | **Complete** | `.venv` (`Python 3.14.7`) verified with `pandas`, `numpy`, `duckdb`, `openpyxl`, `fastapi`, `pydantic`, `uvicorn`, `httpx`, `scikit-learn`, `pytest`; frozen in `requirements.txt` and configured in `pyproject.toml`. |
+| **1.4** | FastAPI foundation | **Complete** | Created `create_app()` factory in `backend/app/main.py` and `GET /health` router in `backend/app/routers/health.py`; verified with `TestClient` tests in `tests/test_health.py`. |
+| **1.5** | React, Vite, and strict TypeScript foundation | **Complete** | Created React 19 + Vite 8 + strict TypeScript 6 starter workbench in `frontend/` with `package-lock.json`; verified `npm ci`, dev server startup (`http://127.0.0.1:5173`), `tsc --noEmit`, and `npm run build`. |
+| **1.6** | DuckDB and shared settings | **Complete** | Added `pydantic-settings` shared `Settings` (`backend/core/config.py`) and on-demand DuckDB connection manager (`backend/core/db.py`); verified via isolated tests in `tests/test_config_and_db.py` without modifying raw workbook or creating tracked DB files. |
+| **1.7** | Formatting, linting, tests, and initial documentation | **Complete** | Configured `ruff` (`pyproject.toml`), `eslint` + `prettier` (`frontend/`), updated `README.md`, `frontend/README.md`, and `docs/roadmap_progress.md`; all backend and frontend quality gates verified passing. |

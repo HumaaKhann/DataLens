@@ -1,7 +1,7 @@
 # DataLens — Commercial & Customer Intelligence Workbench
 
 **Last updated:** 2026-11-26  
-**Current Stage:** Phase 1 — Batch 1 Complete (Tasks 1.1–1.3)
+**Current Stage:** Phase 1 — Batch 2 Complete (Tasks 1.1–1.7)
 
 DataLens is a full-stack commercial and customer intelligence application built on the UCI **Online Retail II** dataset (`1,067,371` raw rows across `2009-12-01` through `2011-12-09`), designed around audited data lineage, precomputed DuckDB marts, two explicit analytical lenses (**Transaction Analysis** vs. **Identified-Customer Intelligence**), a typed FastAPI/Pydantic API, a React/TypeScript workbench, and a supporting 90-day purchase-inactivity risk model.
 
@@ -12,14 +12,27 @@ DataLens is a full-stack commercial and customer intelligence application built 
 ```text
 DataLens/
 ├── .env.example                    # Local environment configuration template (no secrets)
-├── .gitignore                      # Protects .venv, .env, caches, generated marts; preserves raw workbook
-├── pyproject.toml                  # Project metadata, compatible dependency ranges, pytest config
+├── .gitignore                      # Protects .venv, .env, node_modules, caches, marts; keeps raw workbook
+├── pyproject.toml                  # Python metadata, dependency bounds, pytest & Ruff configuration
 ├── requirements.txt                # Exact pinned Python dependencies from .venv
 ├── README.md
 ├── backend/
-│   ├── app/                        # FastAPI service package (Phase 4)
-│   └── pipeline/                   # Analytical & ML pipeline package (Phase 1–3)
-├── frontend/                       # React + TypeScript workbench (Phase 5)
+│   ├── app/
+│   │   ├── main.py                 # FastAPI application factory (create_app) & ASGI entry point
+│   │   └── routers/
+│   │       └── health.py           # GET /health readiness endpoint
+│   ├── core/
+│   │   ├── config.py               # Shared Pydantic Settings configuration (DATALENS_* env vars)
+│   │   └── db.py                   # On-demand DuckDB connection helpers (no import-time connection)
+│   └── pipeline/                   # Analytical & ML pipeline package (Phase 2+)
+├── frontend/
+│   ├── README.md                   # Frontend-specific commands
+│   ├── package.json                # React 19, Vite 8, TypeScript 6, ESLint 10, Prettier 3
+│   ├── package-lock.json           # Locked npm dependency tree
+│   ├── tsconfig*.json              # Strict TypeScript configurations
+│   ├── eslint.config.js            # ESLint flat config
+│   ├── .prettierrc                 # Prettier config
+│   └── src/                        # Minimal starter workbench UI
 ├── data/
 │   ├── metadata/                   # Upstream dataset metadata
 │   ├── raw/online_retail_II.xlsx   # Immutable source workbook (must not be modified)
@@ -36,18 +49,30 @@ DataLens/
 │   └── research/
 │       ├── dataset_card.md
 │       └── initial_data_quality_audit.md
-└── tests/                          # Automated test suite
+└── tests/                          # Automated backend & smoke test suite
 ```
 
 ---
 
-## Python Environment & Reproducible Setup
+## Configuration (`.env`)
+
+Configuration is environment-driven via `backend/core/config.py` (`Settings`, `DATALENS_` prefix) with safe local defaults:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+All paths (`DATALENS_RAW_XLSX_PATH`, `DATALENS_PROCESSED_DIR`, `DATALENS_MARTS_DIR`, `DATALENS_DUCKDB_PATH`) resolve relative to the repository root unless an explicit path override is provided. Never commit `.env` or real credentials.
+
+---
+
+## Backend Setup & Commands (Windows PowerShell)
 
 DataLens uses a local virtual environment (`.venv`) with pinned dependencies in `requirements.txt` and compatible version ranges (`requires-python = ">=3.12"`) in `pyproject.toml`.
 
-> **Environment Verification Note:** The existing `.venv` on **Python 3.14.7** has been verified via dependency imports and `pytest` against `requirements.txt`. An independent end-to-end reinstall from `requirements.txt` into a separate fresh virtual environment has not yet been tested.
+> **Environment Verification Note:** The existing `.venv` on **Python 3.14.7** has been verified via dependency imports, Ruff checks, and `pytest` against `requirements.txt`. An independent end-to-end reinstall from `requirements.txt` into a separate fresh virtual environment has not yet been tested.
 
-### Windows (PowerShell)
+### Install Dependencies
 
 ```powershell
 python -m venv .venv
@@ -55,26 +80,61 @@ python -m venv .venv
 .\.venv\Scripts\pip.exe install -r requirements.txt
 ```
 
-### macOS / Linux
+### Run FastAPI Development Server
 
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install --upgrade pip
-.venv/bin/pip install -r requirements.txt
+```powershell
+.\.venv\Scripts\uvicorn.exe backend.app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-### Verify Environment & Smoke Tests
+Verify health endpoint: `GET http://127.0.0.1:8000/health`.
 
-**Windows (PowerShell):**
+### Run Backend Tests, Linter, and Formatter
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\ruff.exe check backend tests
+.\.venv\Scripts\ruff.exe format --check backend tests
 ```
 
-**macOS / Linux:**
+*(macOS / Linux test equivalent: `.venv/bin/python -m pytest`)*
 
-```bash
-.venv/bin/python -m pytest
+---
+
+## Frontend Setup & Commands (Windows PowerShell)
+
+The starter React + Vite + strict TypeScript application lives in `frontend/` (verified on **Node.js v25.9.0** and **npm 11.18.0**).
+
+> **Directory Note:** All commands using `cd frontend` below assume your PowerShell prompt is at the **repository root** (`DataLens\`). If your terminal is already inside `frontend\`, skip `cd frontend`.
+
+### Install Dependencies (from Lockfile)
+
+```powershell
+# Run from the repository root
+cd frontend
+npm ci
+cd ..
+```
+
+### Run Development Server
+
+```powershell
+# Run from the repository root
+cd frontend
+npm run dev
+```
+
+Default URL: `http://127.0.0.1:5173`. Press `Ctrl+C` to stop the server, then run `cd ..` to return to the repository root.
+
+### Run Frontend Quality Checks & Production Build
+
+```powershell
+# Run from the repository root
+cd frontend
+npm run typecheck
+npm run lint
+npm run format:check
+npm run build
+cd ..
 ```
 
 ---
