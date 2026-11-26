@@ -1,0 +1,77 @@
+# ==============================================================================
+# DataLens .gitignore
+# ==============================================================================
+
+# --- Python virtual environments ---
+.venv/
+venv/
+env/
+ENV/
+
+# --- Environment variables & credentials ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+*secrets*.json
+*secrets*.yaml
+*secrets*.yml
+
+# --- Python caches & test/build artifacts ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# --- Jupyter / interactive scratch ---
+.ipynb_checkpoints/
+
+# --- Frontend dependencies & build outputs ---
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+frontend/.vite/
+
+# --- Generated datasets, marts & model artifacts ---
+# Raw workbook (data/raw/online_retail_II.xlsx) MUST remain tracked/unignored.
+!data/raw/online_retail_II.xlsx
+data/processed/*
+!data/processed/.gitkeep
+data/marts/*
+!data/marts/.gitkeep
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.feather
+*.pkl
+*.joblib
+
+# --- Temporary files, logs & OS/IDE metadata ---
+*.log
+*.tmp
+*.bak
+tmp/
+temp/
+scratch/
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
