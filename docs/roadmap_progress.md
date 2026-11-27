@@ -1,7 +1,7 @@
 # DataLens — Project Roadmap & Progress Record
 
-- **Last updated:** 2026-11-26
-- **Current Stage:** Phase 2 — Official Acquisition, Verification & DuckDB Staging Complete (Tasks 2.1–2.8 Verified; Phase 3 Not Started)
+- **Last updated:** 2026-11-27
+- **Current Stage:** Phase 3, Task 3.1 — Cleaning Specification Documentation In Progress (Pending Review; Phase 2 Verified Complete)
 
 > [!NOTE]
 > No standalone 80-task master checklist file was present in the repository at project initialization. This file preserves the Phase 0–2+ task numbering and records verified completion status strictly from executed checks.
@@ -51,8 +51,9 @@
 
 ---
 
-## Phase 3+ — Analytical Cleaning, Marts, Modeling & Workbench (**PENDING**)
+## Phase 3 — Data Cleaning and Dimensional Modelling (**IN PROGRESS — Task 3.1 Pending Review**)
 
 | Task | Description | Status | Notes |
 | :--- | :--- | :--- | :--- |
-| **3.1+** | Cleaned analytical layers, DuckDB marts, ML modeling & UI integration | **Pending** | Not started. Open analytical policy items (`M`, `PADS`, `71` identified zero-price rows, `22,523` cross-sheet overlap deduplication, wholesale outliers, multi-timestamp invoice convention, and Phase 4 metric dictionary) remain deferred. |
+| **3.1** | Define cleaning rules and business semantics | **Documentation In Progress (Pending Review)** | Read-only targeted investigations completed; formal cleaning specification drafted in [`phase3_cleaning_specification.md`](./methodology/phase3_cleaning_specification.md), policy aligned in [`cleaning_policy.md`](./methodology/cleaning_policy.md), and four-schema storage/key contracts documented in [`ADR-001-architecture.md`](./decisions/ADR-001-architecture.md). Implementation deferred pending review; not marked complete. |
+| **3.2–3.9** | Missing customer IDs, duplicates, cancellations/adjustments, non-product codes, outlier flags, dimensions (`dim_customer`, `dim_product`, `dim_date`), `fact_invoice_lines`, and reconciliation/DQ tests | **Pending** | Not started. Awaits Task `3.1` review approval; exact outlier thresholds deferred to Task `3.6`, Phase 4 metric formulas and Phase 5 ML cutoffs remain deferred. |
