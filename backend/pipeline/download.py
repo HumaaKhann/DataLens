@@ -20,19 +20,12 @@ from backend.pipeline.verify import (
     build_source_metadata,
     write_metadata,
 )
-
-EXPECTED_WORKBOOK_FILENAME = "online_retail_II.xlsx"
-EXPECTED_SHEETS = ("Year 2009-2010", "Year 2010-2011")
-EXPECTED_HEADERS = (
-    "Invoice",
-    "StockCode",
-    "Description",
-    "Quantity",
-    "InvoiceDate",
-    "Price",
-    "Customer ID",
-    "Country",
+from backend.pipeline.workbook import (
+    EXPECTED_HEADERS,
+    EXPECTED_SHEETS,
+    EXPECTED_WORKBOOK_FILENAME,
 )
+
 # Conservative disk-space floor when the server uses chunked encoding without Content-Length.
 MIN_FREE_BYTES_UNKNOWN_LENGTH = 100 * 1024 * 1024
 

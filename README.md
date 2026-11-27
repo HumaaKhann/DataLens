@@ -1,7 +1,7 @@
 # DataLens — Commercial & Customer Intelligence Workbench
 
-**Last updated:** 2026-11-26  
-**Current Stage:** Phase 2 — Official Dataset Download & Checksum Verification Complete (Tasks 2.1–2.2; Tasks 2.3+ Not Started)
+- **Last updated:** 2026-11-26
+- **Current Stage:** Phase 2 — Acquisition, Verification & DuckDB Staging Complete (Tasks 2.1–2.8; Phase 3 Not Started)
 
 DataLens is a full-stack commercial and customer intelligence application built on the UCI **Online Retail II** dataset (`1,067,371` raw rows across `2009-12-01` through `2011-12-09`), designed around audited data lineage, precomputed DuckDB marts, two explicit analytical lenses (**Transaction Analysis** vs. **Identified-Customer Intelligence**), a typed FastAPI/Pydantic API, a React/TypeScript workbench, and a supporting 90-day purchase-inactivity risk model.
 
@@ -25,8 +25,12 @@ DataLens/
 │   │   ├── config.py               # Shared Pydantic Settings configuration (DATALENS_* env vars)
 │   │   └── db.py                   # On-demand DuckDB connection helpers (no import-time connection)
 │   └── pipeline/
+│       ├── audit.py                # Reproducible StockCode evidence & customer metric audit CLI
 │       ├── download.py             # Official UCI archive downloader with validation & overwrite guard
-│       └── verify.py               # SHA-256 integrity verification and source metadata recorder
+│       ├── ingest.py               # Transactional workbook-to-DuckDB staging orchestrator & CLI
+│       ├── staging.py              # DuckDB staging schema, typed batch loads & run logs
+│       ├── verify.py               # SHA-256 integrity verification and source metadata recorder
+│       └── workbook.py             # Read-only workbook schema validation & streaming batch reader
 ├── frontend/
 │   ├── README.md                   # Frontend-specific commands
 │   ├── package.json                # React 19, Vite 8, TypeScript 6, ESLint 10, Prettier 3
@@ -116,6 +120,23 @@ Verify health endpoint: `GET http://127.0.0.1:8000/health`.
 
 - `data/metadata/online_retail_II.metadata.json` records verified UCI attribution (`10.24432/C5CG6D`, `CC BY 4.0`) alongside the locally calculated SHA-256 digest and exact byte size (`45,622,278` bytes).
 - **Limitation:** UCI does not publish an official MD5, SHA-1, or SHA-256 checksum for this archive. The stored SHA-256 (`locally_calculated`) verifies local bit-for-bit integrity after capture rather than upstream publisher signing.
+
+### Workbook Ingestion & DuckDB Staging (Phase 2 — Tasks 2.3–2.8)
+
+```powershell
+# Verify source SHA-256 and stream both sheets into DuckDB staging tables
+.\.venv\Scripts\python.exe -m backend.pipeline.ingest
+
+# Run reproducible evidence-based StockCode & customer metric audit
+.\.venv\Scripts\python.exe -m backend.pipeline.audit
+```
+
+- **Workflow & Source Immutability:** [`backend/pipeline/workbook.py`](backend/pipeline/workbook.py) verifies the workbook checksum against `data/metadata/online_retail_II.metadata.json`, validates both required sheets (`Year 2009-2010`, `Year 2010-2011`) and exact 8 columns, and streams rows read-only in `25,000`-row batches. `data/raw/online_retail_II.xlsx` is never modified, and no generated files are written into `data/raw/`.
+- **Staging Schema & Types (`staging` schema in `DATALENS_DUCKDB_PATH`):**
+  - `staging.raw_transactions`: stores all `1,067,371` raw rows with provenance (`ingestion_run_id`, `source_sheet`, `excel_row`, `ingested_at_utc`) plus source columns (`invoice VARCHAR`, `stock_code VARCHAR`, `description VARCHAR`, `quantity BIGINT`, `invoice_date TIMESTAMP`, `price DECIMAL(18,4)`, `customer_id BIGINT`, `country VARCHAR`), composite primary key `(source_sheet, excel_row)`.
+  - Missing values remain SQL `NULL` (`243,007` null `customer_id`, `4,382` null `description`), identifier formatting is preserved verbatim (`5,305` distinct raw `stock_code` strings vs. `5,131` normalized), and no Phase 3 cleaning or cross-sheet overlap deduplication is applied prematurely.
+- **Observability & Rollback (`staging.ingestion_runs`):** Records run ID, source SHA-256/size, timestamps, per-sheet rows read vs. staged, `status` (`running` / `succeeded` / `failed`), and sanitized `error_category` / `error_message` without exposing secrets. Data loads execute inside a single transaction with `ROLLBACK` on failure so partial batches or failed re-runs never corrupt staged data.
+- **Test Coverage & Known Limitations:** Deterministic fixture tests (`tests/test_ingestion_and_staging.py`) verify valid/repeated loads, types, SQL `NULL`s, missing sheets/columns, corrupt files, checksum mismatches, mixed decimal precision, and transaction rollback without touching `data/raw/online_retail_II.xlsx`. Open cleaning/revenue decisions (`M`, `PADS`, `71` zero-price identified rows, `22,523` cross-sheet overlap rows) remain intentionally unapplied until Phase 3+.
 
 ---
 

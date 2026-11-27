@@ -1,7 +1,7 @@
 # DataLens — Project Roadmap & Progress Record
 
-**Last updated:** 2026-11-26  
-**Current Stage:** Phase 2 — Official Dataset Download & Verification Complete (Tasks 2.1–2.2; Tasks 2.3+ Not Started)
+- **Last updated:** 2026-11-26
+- **Current Stage:** Phase 2 — Official Acquisition, Verification & DuckDB Staging Complete (Tasks 2.1–2.8 Verified; Phase 3 Not Started)
 
 > [!NOTE]
 > No standalone 80-task master checklist file was present in the repository at project initialization. This file preserves the Phase 0–2+ task numbering and records verified completion status strictly from executed checks.
@@ -36,10 +36,23 @@
 
 ---
 
-## Phase 2 — Official Acquisition & Verification (**Tasks 2.1–2.2 Complete; Tasks 2.3+ Pending**)
+## Phase 2 — Official Acquisition, Verification & DuckDB Staging (**COMPLETE — Tasks 2.1–2.8**)
 
 | Task | Description | Status | Verified Evidence |
 | :--- | :--- | :--- | :--- |
-| **2.1** | Official dataset download script | **Complete** | Implemented [`backend/pipeline/download.py`](../backend/pipeline/download.py) streaming from UCI with `--destination`, default overwrite refusal (`--overwrite` required), temporary staging + ZIP/workbook header validation + atomic `os.replace`, and deterministic mocked tests in [`tests/test_download_and_verify.py`](../tests/test_download_and_verify.py). |
-| **2.2** | Checksum and source metadata verification | **Complete** | Implemented [`backend/pipeline/verify.py`](../backend/pipeline/verify.py), recorded [`data/metadata/online_retail_II.metadata.json`](../data/metadata/online_retail_II.metadata.json) (`45,622,278` bytes, locally calculated SHA-256, documenting that UCI publishes no official checksum), and verified integrity check & tamper/size-mismatch tests. |
-| **2.3+** | Ingestion, cleaning resolution, and analytical DuckDB marts | **Pending** | Not started. Open cleaning decisions (`M`, `71` identified `Price=0` rows, wholesale outliers) and downstream pipeline layers remain deferred. |
+| **2.1** | Official dataset download script | **Verified Complete** | Implemented [`backend/pipeline/download.py`](../backend/pipeline/download.py) streaming from UCI with `--destination`, default overwrite refusal (`--overwrite` required), temporary staging + ZIP/workbook header validation + atomic `os.replace`, and deterministic mocked tests in [`tests/test_download_and_verify.py`](../tests/test_download_and_verify.py). |
+| **2.2** | Checksum and source metadata verification | **Verified Complete** | Implemented [`backend/pipeline/verify.py`](../backend/pipeline/verify.py), recorded [`data/metadata/online_retail_II.metadata.json`](../data/metadata/online_retail_II.metadata.json) (`45,622,278` bytes, locally calculated SHA-256, documenting that UCI publishes no official checksum), and verified integrity check & tamper/size-mismatch tests. |
+| **2.3** | Workbook ingestion | **Verified Complete** | Implemented streaming read-only validator and batch reader in [`backend/pipeline/workbook.py`](../backend/pipeline/workbook.py) plus CLI orchestrator in [`backend/pipeline/ingest.py`](../backend/pipeline/ingest.py); ingested both sheets (`525,461` + `541,910` = `1,067,371` rows) with sheet, column, type, and row-count validation. |
+| **2.4** | Raw-data immutability | **Verified Complete** | Source workbook verified pre-ingestion against `data/metadata/online_retail_II.metadata.json`; `data/raw/online_retail_II.xlsx` remains `45,622,278` bytes with SHA-256 `bcbe73b35f5b7babf197fb0cb983a11f5d9ff929078d4aa53d171b1f2df2e980` and zero extra files in `data/raw/`. |
+| **2.5** | DuckDB database and staging schema | **Verified Complete** | Implemented [`backend/pipeline/staging.py`](../backend/pipeline/staging.py) using existing DuckDB core (`backend/core/db.py`), catalog-qualified idempotent `staging` DDL, on-demand connections, single-transaction staged writes with `ROLLBACK` on error, and clean repeat-ingestion recovery. |
+| **2.6** | Typed staging tables | **Verified Complete** | Created `staging.raw_transactions` with typed columns (`VARCHAR`, `BIGINT`, `TIMESTAMP`, `DECIMAL(18,4)`) plus provenance (`ingestion_run_id`, `source_sheet`, `excel_row`, `ingested_at_utc`), preserving `243,007` NULL `customer_id`s, `4,382` NULL `description`s, `5,305` raw `stock_code` strings, `19,494` `C`-rows, `6` `A`-rows, and `5` negative prices without premature cleaning. |
+| **2.7** | Ingestion logs and failure handling | **Verified Complete** | Created `staging.ingestion_runs` capturing run ID, checksum, timestamps, sheet row counts, status (`running` / `succeeded` / `failed`), `error_category`, and secret-redacted `error_message`; verified clean failure logging and zero partial staged data on rollback. |
+| **2.8** | Deterministic fixture tests | **Verified Complete** | Added `tests/test_ingestion_and_staging.py` (12 test functions, 30 collected pytest cases including parametrized cases, covering sheets, row counts, types, NULLs, missing sheet/column, corrupt/missing file, checksum failure, repeat loads, rollback preservation, mixed decimal scale, strict decimal precision/overflow rejection, and log sanitization); verified full `online_retail_II.xlsx` staging load (`1,067,371` rows). |
+
+---
+
+## Phase 3+ — Analytical Cleaning, Marts, Modeling & Workbench (**PENDING**)
+
+| Task | Description | Status | Notes |
+| :--- | :--- | :--- | :--- |
+| **3.1+** | Cleaned analytical layers, DuckDB marts, ML modeling & UI integration | **Pending** | Not started. Open analytical policy items (`M`, `PADS`, `71` identified zero-price rows, `22,523` cross-sheet overlap deduplication, wholesale outliers, multi-timestamp invoice convention, and Phase 4 metric dictionary) remain deferred. |
