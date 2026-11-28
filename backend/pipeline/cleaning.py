@@ -1089,6 +1089,22 @@ def run_cleaning_foundation_on_connection(
         for temp_tbl in (raw_map_temp, pairs_temp):
             conn.execute(f"DROP TABLE IF EXISTS {temp_tbl}")
 
+        completed_naive = datetime.now(tz=UTC).replace(microsecond=0, tzinfo=None)
+        _finalize_cleaning_run(
+            conn,
+            cleaning_run_id=cleaning_run_id,
+            completed_at_utc=completed_naive,
+            status="succeeded",
+            raw_rows_total=total_rows,
+            overlap_pairs_matched=overlap.matched_pairs,
+            overlap_duplicates_removed=overlap.matched_pairs,
+            deduped_rows_total=deduped_rows,
+            canonical_skus_total=taxonomy.canonical_skus_total,
+            confirmed_merchandise_skus=taxonomy.confirmed_merchandise_skus,
+            operational_skus=taxonomy.operational_skus,
+            unresolved_skus=taxonomy.unresolved_skus,
+        )
+
         conn.commit()
         in_tx = False
     except Exception as exc:
@@ -1118,22 +1134,6 @@ def run_cleaning_foundation_on_connection(
                 conn.execute(f"DROP TABLE IF EXISTS {temp_tbl}")
             except duckdb.Error:
                 pass
-
-    completed_naive = datetime.now(tz=UTC).replace(microsecond=0, tzinfo=None)
-    _finalize_cleaning_run(
-        conn,
-        cleaning_run_id=cleaning_run_id,
-        completed_at_utc=completed_naive,
-        status="succeeded",
-        raw_rows_total=total_rows,
-        overlap_pairs_matched=overlap.matched_pairs,
-        overlap_duplicates_removed=overlap.matched_pairs,
-        deduped_rows_total=deduped_rows,
-        canonical_skus_total=taxonomy.canonical_skus_total,
-        confirmed_merchandise_skus=taxonomy.confirmed_merchandise_skus,
-        operational_skus=taxonomy.operational_skus,
-        unresolved_skus=taxonomy.unresolved_skus,
-    )
 
     return CleaningFoundationResult(
         cleaning_run_id=cleaning_run_id,

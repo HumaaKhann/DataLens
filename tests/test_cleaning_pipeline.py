@@ -8,6 +8,7 @@ from decimal import Decimal
 import duckdb
 import pytest
 
+import backend.pipeline.cleaning as cleaning_module
 from backend.core.db import duckdb_connection
 from backend.pipeline.audit import ALL_CATEGORIES, classify_from_evidence
 from backend.pipeline.cleaning import (
@@ -1103,3 +1104,152 @@ def test_missing_staging_and_production_count_guards_fail_closed() -> None:
             "failed",
             "cleaning_invariant_violation",
         )
+
+
+def test_success_finalization_failure_rolls_back_snapshot_logs_failed_and_allows_rerun(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows_v1 = [
+        _row(
+            "Year 2009-2010",
+            2,
+            "536365",
+            "85123A",
+            "CREAM HEART",
+            6,
+            datetime(2010, 12, 1, 8, 26),
+            "2.55",
+            17850,
+        ),
+        _row(
+            "Year 2010-2011",
+            2,
+            "536365",
+            "85123A",
+            "CREAM HEART",
+            6,
+            datetime(2010, 12, 1, 8, 26),
+            "2.55",
+            17850,
+        ),
+    ]
+    rows_v2 = [
+        _row(
+            "Year 2010-2011",
+            10,
+            "540001",
+            "22423",
+            "REGENCY CAKESTAND 3 TIER",
+            2,
+            datetime(2011, 2, 1, 10, 0),
+            "12.75",
+            13001,
+        ),
+    ]
+
+    with duckdb_connection(":memory:") as conn:
+        _seed_staging(conn, rows_v1, run_id="ingest_r1")
+        res1 = run_cleaning_foundation_on_connection(conn)
+
+        disp_tbl = qualify_table(conn, ROW_DISPOSITIONS_TABLE)
+        tax_tbl = qualify_table(conn, STOCK_CODE_TAXONOMY_TABLE)
+        runs_tbl = qualify_table(conn, CLEANING_RUNS_TABLE)
+        snap1_disp = conn.execute(
+            f"SELECT * FROM {disp_tbl} ORDER BY source_sheet, excel_row"
+        ).fetchall()
+        snap1_tax = conn.execute(
+            f"SELECT * FROM {tax_tbl} ORDER BY stock_code_canonical"
+        ).fetchall()
+
+        _seed_staging(conn, rows_v2, run_id="ingest_r2")
+
+        original_finalize = cleaning_module._finalize_cleaning_run
+        saw_in_tx_replacement = False
+
+        def _fail_on_success_finalize(
+            target_conn: duckdb.DuckDBPyConnection,
+            **kwargs: object,
+        ) -> None:
+            nonlocal saw_in_tx_replacement
+            if kwargs.get("status") == "succeeded":
+                original_finalize(target_conn, **kwargs)  # type: ignore[arg-type]
+                in_tx_skus = target_conn.execute(
+                    f"SELECT stock_code_canonical FROM {tax_tbl} ORDER BY stock_code_canonical"
+                ).fetchall()
+                in_tx_status = target_conn.execute(
+                    f"SELECT status FROM {runs_tbl} WHERE cleaning_run_id = ?",
+                    [kwargs["cleaning_run_id"]],
+                ).fetchone()
+                assert in_tx_skus == [("22423",)]
+                assert in_tx_status == ("succeeded",)
+                saw_in_tx_replacement = True
+                raise RuntimeError("Simulated success-finalization failure api_key=secret456")
+            original_finalize(target_conn, **kwargs)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(cleaning_module, "_finalize_cleaning_run", _fail_on_success_finalize)
+        with pytest.raises(RuntimeError, match="Simulated success-finalization failure"):
+            run_cleaning_foundation_on_connection(conn)
+        monkeypatch.undo()
+
+        assert saw_in_tx_replacement
+
+        # Previous committed taxonomy and disposition snapshots survive rollback intact.
+        assert (
+            conn.execute(f"SELECT * FROM {disp_tbl} ORDER BY source_sheet, excel_row").fetchall()
+            == snap1_disp
+        )
+        assert (
+            conn.execute(f"SELECT * FROM {tax_tbl} ORDER BY stock_code_canonical").fetchall()
+            == snap1_tax
+        )
+
+        # Session temp tables must be absent after rollback.
+        for temp_name in ("temp_datalens_overlap_pairs", "temp_datalens_raw_to_canonical_sku"):
+            with pytest.raises(duckdb.CatalogException):
+                conn.execute(f"SELECT * FROM {temp_name}")
+
+        # Failed run is audited cleanly (uncommitted 'succeeded' update was rolled back).
+        failed_row = conn.execute(
+            f"""
+            SELECT
+                source_ingestion_run_id,
+                status,
+                completed_at_utc,
+                raw_rows_total,
+                error_category,
+                error_message
+            FROM {runs_tbl}
+            WHERE cleaning_run_id != ?
+            """,
+            [res1.cleaning_run_id],
+        ).fetchone()
+        assert failed_row is not None
+        assert failed_row[0] == "ingest_r2"
+        assert failed_row[1] == "failed"
+        assert failed_row[2] is not None
+        assert failed_row[3] == 0
+        assert failed_row[4] == "unexpected_error"
+        assert "secret456" not in str(failed_row[5])
+        assert "[REDACTED]" in str(failed_row[5])
+
+        # Subsequent cleaning run succeeds cleanly and persists ingest_r2 snapshot.
+        res3 = run_cleaning_foundation_on_connection(conn)
+        assert res3.source_ingestion_run_id == "ingest_r2"
+        assert res3.raw_rows_total == 1
+        assert res3.deduped_rows_total == 1
+        assert conn.execute(
+            f"SELECT stock_code_canonical FROM {tax_tbl} ORDER BY stock_code_canonical"
+        ).fetchall() == [("22423",)]
+        assert conn.execute(f"SELECT stock_code_canonical FROM {disp_tbl}").fetchall() == [
+            ("22423",)
+        ]
+
+        statuses = conn.execute(
+            f"""
+            SELECT status
+            FROM {runs_tbl}
+            ORDER BY started_at_utc, cleaning_run_id
+            """
+        ).fetchall()
+        assert [row[0] for row in statuses].count("succeeded") == 2
+        assert [row[0] for row in statuses].count("failed") == 1
