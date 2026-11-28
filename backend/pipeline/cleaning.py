@@ -46,6 +46,12 @@ EXPECTED_PRODUCTION_MERCHANDISE_SKUS = 4_736
 EXPECTED_PRODUCTION_OPERATIONAL_SKUS = 26
 EXPECTED_PRODUCTION_UNRESOLVED_SKUS = 369
 
+NOMINAL_PRICE_THRESHOLD = Decimal("0.0010")
+EXPECTED_PRODUCTION_LENS1_COMMERCIAL_ROWS = 1_014_994
+EXPECTED_PRODUCTION_LENS2_QUALIFYING_ROWS = 788_113
+EXPECTED_PRODUCTION_NOMINAL_PRICE_ROWS = 17
+EXPECTED_PRODUCTION_DEDUPED_UNIDENTIFIED_ROWS = 235_287
+
 DISPOSITION_CLASSES: tuple[str, ...] = (
     "cross_sheet_overlap_duplicate",
     "test_record",
@@ -61,6 +67,22 @@ DISPOSITION_CLASSES: tuple[str, ...] = (
     "valid_paid_operational_identified",
     "valid_paid_operational_unidentified",
 )
+
+EXPECTED_PRODUCTION_DISPOSITION_COUNTS: dict[str, int] = {
+    "cross_sheet_overlap_duplicate": 22_523,
+    "test_record": 17,
+    "bad_debt_adjustment_A": 6,
+    "cancellation_C_positive_exception": 1,
+    "cancellation_C_merchandise": 17_971,
+    "cancellation_C_operational_other": 1_189,
+    "inventory_writeoff_neg_qty_price0": 3_393,
+    "zero_price_pos_qty_identified": 68,
+    "zero_price_pos_qty_unidentified": 2_560,
+    "valid_paid_merchandise_identified": 788_113,
+    "valid_paid_merchandise_unidentified": 226_881,
+    "valid_paid_operational_identified": 2_922,
+    "valid_paid_operational_unidentified": 1_727,
+}
 
 OPERATIONAL_CATEGORIES: frozenset[StockCodeCategory] = frozenset(
     cat for cat in ALL_CATEGORIES if cat not in ("confirmed_merchandise", "unresolved_ambiguous")
@@ -125,6 +147,41 @@ class CleaningFoundationResult:
     deduped_rows_total: int
     canonical_skus_total: int
     category_counts: dict[StockCodeCategory, int]
+
+
+@dataclass(frozen=True)
+class _DispositionSummary:
+    """Validated Batch 2 disposition and analytical eligibility counts."""
+
+    disposition_counts: dict[str, int]
+    lens1_commercial_rows: int
+    lens2_qualifying_purchase_rows: int
+    revenue_included_rows: int
+    operational_charge_rows: int
+    nominal_price_rows: int
+    deduped_unidentified_rows: int
+
+
+@dataclass(frozen=True)
+class CleaningDispositionsResult:
+    """Summary returned after a committed Batch 2 disposition and flag execution."""
+
+    cleaning_run_id: str
+    source_ingestion_run_id: str
+    source_sha256: str
+    raw_rows_total: int
+    overlap_pairs_matched: int
+    overlap_duplicates_removed: int
+    deduped_rows_total: int
+    canonical_skus_total: int
+    category_counts: dict[StockCodeCategory, int]
+    disposition_counts: dict[str, int]
+    lens1_commercial_rows: int
+    lens2_qualifying_purchase_rows: int
+    revenue_included_rows: int
+    operational_charge_rows: int
+    nominal_price_rows: int
+    deduped_unidentified_rows: int
 
 
 def _quoted_catalog(conn: duckdb.DuckDBPyConnection) -> str:
@@ -234,8 +291,11 @@ def initialize_cleaning_schema(conn: duckdb.DuckDBPyConnection) -> None:
             is_inventory_writeoff BOOLEAN,
             is_zero_price BOOLEAN,
             is_nominal_price BOOLEAN,
+            is_operational_charge BOOLEAN,
             is_lens1_commercial BOOLEAN,
             is_lens2_qualifying_purchase BOOLEAN,
+            is_revenue_included BOOLEAN,
+            is_core_fact_eligible BOOLEAN,
             PRIMARY KEY (source_sheet, excel_row),
             CHECK (
                 (
@@ -254,6 +314,8 @@ def initialize_cleaning_schema(conn: duckdb.DuckDBPyConnection) -> None:
         )
         """
     )
+    for col_name in ("is_operational_charge", "is_revenue_included", "is_core_fact_eligible"):
+        conn.execute(f"ALTER TABLE {disp_tbl} ADD COLUMN IF NOT EXISTS {col_name} BOOLEAN")
 
 
 def _as_exact_decimal(value: object) -> Decimal | None:
@@ -988,6 +1050,360 @@ def _populate_foundation_row_dispositions(
     return total_rows, deduped_rows
 
 
+def _sample_offending_rows(
+    conn: duckdb.DuckDBPyConnection,
+    disp_tbl: str,
+    predicate_sql: str,
+    *,
+    limit: int = 3,
+) -> str:
+    rows = conn.execute(
+        f"""
+        SELECT source_sheet, excel_row, invoice, stock_code_canonical, quantity, price
+        FROM {disp_tbl}
+        WHERE {predicate_sql}
+        ORDER BY source_sheet, excel_row
+        LIMIT ?
+        """,
+        [limit],
+    ).fetchall()
+    return "; ".join(
+        f"({r[0]}, row={r[1]}, invoice={r[2]!r}, sku={r[3]!r}, qty={r[4]}, price={r[5]})"
+        for r in rows
+    )
+
+
+def _validate_row_anomalies(conn: duckdb.DuckDBPyConnection, *, disp_tbl: str) -> None:
+    """Fail closed on invalid combinations, unpriced-override anomalies, or mixed invoices."""
+    row_checks: tuple[tuple[str, str], ...] = (
+        (
+            "missing_required_fields",
+            "invoice IS NULL OR TRIM(invoice) = '' "
+            "OR stock_code_raw IS NULL OR TRIM(stock_code_raw) = '' "
+            "OR quantity IS NULL OR invoice_date IS NULL OR price IS NULL "
+            "OR country IS NULL OR TRIM(country) = ''",
+        ),
+        ("zero_quantity", "quantity = 0"),
+        ("non_adjustment_negative_price", "NOT STARTS_WITH(invoice, 'A') AND price < 0"),
+        ("invalid_adjustment_A_row", "STARTS_WITH(invoice, 'A') AND (quantity <= 0 OR price = 0)"),
+        ("non_positive_price_cancellation_C", "STARTS_WITH(invoice, 'C') AND price <= 0"),
+        (
+            "non_ca_negative_quantity_outside_writeoff_exception",
+            "NOT STARTS_WITH(invoice, 'C') AND NOT STARTS_WITH(invoice, 'A') "
+            "AND quantity < 0 AND (price != 0 OR customer_id IS NOT NULL)",
+        ),
+        (
+            "unresolved_stock_code_positive_price",
+            "stock_code_category = 'unresolved_ambiguous' AND price > 0",
+        ),
+    )
+
+    for anomaly_name, predicate_sql in row_checks:
+        cnt_row = conn.execute(f"SELECT COUNT(*) FROM {disp_tbl} WHERE {predicate_sql}").fetchone()
+        assert cnt_row is not None
+        cnt = int(cnt_row[0])
+        if cnt > 0:
+            samples = _sample_offending_rows(conn, disp_tbl, predicate_sql)
+            raise CleaningInvariantError(
+                f"Fail-closed row anomaly detected ({anomaly_name}): "
+                f"{cnt} offending row(s): {samples}."
+            )
+
+    mixed_customer_rows = conn.execute(
+        f"""
+        SELECT
+            invoice,
+            COUNT(DISTINCT customer_id) AS distinct_customers,
+            COUNT(*) FILTER (WHERE customer_id IS NULL) AS null_cust_rows
+        FROM {disp_tbl}
+        GROUP BY invoice
+        HAVING COUNT(DISTINCT customer_id) > 1
+            OR (
+                COUNT(*) FILTER (WHERE customer_id IS NOT NULL) > 0
+                AND COUNT(*) FILTER (WHERE customer_id IS NULL) > 0
+            )
+        ORDER BY invoice
+        LIMIT 3
+        """
+    ).fetchall()
+    if mixed_customer_rows:
+        sample_txt = "; ".join(
+            f"(invoice={r[0]!r}, distinct_customers={r[1]}, null_customer_rows={r[2]})"
+            for r in mixed_customer_rows
+        )
+        raise CleaningInvariantError(
+            f"Fail-closed mixed-customer invoice detected (sample up to 3): {sample_txt}."
+        )
+
+    mixed_country_rows = conn.execute(
+        f"""
+        SELECT invoice, COUNT(DISTINCT country) AS distinct_countries
+        FROM {disp_tbl}
+        GROUP BY invoice
+        HAVING COUNT(DISTINCT country) > 1
+        ORDER BY invoice
+        LIMIT 3
+        """
+    ).fetchall()
+    if mixed_country_rows:
+        sample_txt = "; ".join(
+            f"(invoice={r[0]!r}, distinct_countries={r[1]})" for r in mixed_country_rows
+        )
+        raise CleaningInvariantError(
+            f"Fail-closed mixed-country invoice detected (sample up to 3): {sample_txt}."
+        )
+
+
+def _apply_row_dispositions_and_flags(conn: duckdb.DuckDBPyConnection, *, disp_tbl: str) -> None:
+    """Assign 13 mutually exclusive dispositions (spec Section 4.1) and analytical flags."""
+    conn.execute(
+        f"""
+        UPDATE {disp_tbl}
+        SET disposition_class = CASE
+            WHEN is_overlap_duplicate THEN 'cross_sheet_overlap_duplicate'
+            WHEN stock_code_category = 'test_records' THEN 'test_record'
+            WHEN STARTS_WITH(invoice, 'A') THEN 'bad_debt_adjustment_A'
+            WHEN STARTS_WITH(invoice, 'C') AND quantity > 0
+                THEN 'cancellation_C_positive_exception'
+            WHEN STARTS_WITH(invoice, 'C') AND quantity < 0
+                 AND stock_code_category = 'confirmed_merchandise'
+                THEN 'cancellation_C_merchandise'
+            WHEN STARTS_WITH(invoice, 'C') AND quantity < 0
+                THEN 'cancellation_C_operational_other'
+            WHEN quantity < 0 AND price = 0 AND customer_id IS NULL
+                THEN 'inventory_writeoff_neg_qty_price0'
+            WHEN quantity > 0 AND price = 0 AND customer_id IS NOT NULL
+                THEN 'zero_price_pos_qty_identified'
+            WHEN quantity > 0 AND price = 0 AND customer_id IS NULL
+                THEN 'zero_price_pos_qty_unidentified'
+            WHEN stock_code_category = 'confirmed_merchandise'
+                 AND quantity > 0 AND price > 0 AND customer_id IS NOT NULL
+                THEN 'valid_paid_merchandise_identified'
+            WHEN stock_code_category = 'confirmed_merchandise'
+                 AND quantity > 0 AND price > 0 AND customer_id IS NULL
+                THEN 'valid_paid_merchandise_unidentified'
+            WHEN stock_code_category NOT IN (
+                    'confirmed_merchandise', 'test_records', 'unresolved_ambiguous'
+                 )
+                 AND quantity > 0 AND price > 0 AND customer_id IS NOT NULL
+                THEN 'valid_paid_operational_identified'
+            WHEN stock_code_category NOT IN (
+                    'confirmed_merchandise', 'test_records', 'unresolved_ambiguous'
+                 )
+                 AND quantity > 0 AND price > 0 AND customer_id IS NULL
+                THEN 'valid_paid_operational_unidentified'
+            ELSE NULL
+        END
+        """
+    )
+
+    conn.execute(
+        f"""
+        UPDATE {disp_tbl}
+        SET
+            is_core_fact_eligible = (NOT is_overlap_duplicate),
+            is_test_record = (disposition_class = 'test_record'),
+            is_cancellation = (
+                disposition_class IN (
+                    'cancellation_C_positive_exception',
+                    'cancellation_C_merchandise',
+                    'cancellation_C_operational_other'
+                )
+            ),
+            is_bad_debt_adjustment = (disposition_class = 'bad_debt_adjustment_A'),
+            is_inventory_writeoff = (disposition_class = 'inventory_writeoff_neg_qty_price0'),
+            is_zero_price = (NOT is_overlap_duplicate AND price = 0),
+            is_nominal_price = (
+                disposition_class IN (
+                    'valid_paid_merchandise_identified',
+                    'valid_paid_merchandise_unidentified'
+                )
+                AND stock_code_canonical = 'PADS'
+                AND price > 0
+                AND price <= CAST(? AS DECIMAL(18, 4))
+            ),
+            is_operational_charge = (
+                disposition_class IN (
+                    'valid_paid_operational_identified',
+                    'valid_paid_operational_unidentified'
+                )
+            ),
+            is_lens1_commercial = (
+                disposition_class IN (
+                    'valid_paid_merchandise_identified',
+                    'valid_paid_merchandise_unidentified'
+                )
+            ),
+            is_lens2_qualifying_purchase = (
+                disposition_class = 'valid_paid_merchandise_identified'
+            ),
+            is_revenue_included = (
+                disposition_class IN (
+                    'valid_paid_merchandise_identified',
+                    'valid_paid_merchandise_unidentified'
+                )
+            )
+        """,
+        [str(NOMINAL_PRICE_THRESHOLD)],
+    )
+
+
+def _validate_disposition_invariants(
+    conn: duckdb.DuckDBPyConnection,
+    *,
+    disp_tbl: str,
+    expected_total: int,
+    expected_overlap: int,
+    expected_deduped: int,
+) -> _DispositionSummary:
+    """Assert 100% disposition conservation, mutual exclusion, and analytical flag invariants."""
+    audit_row = conn.execute(
+        f"""
+        SELECT
+            COUNT(*) FILTER (WHERE disposition_class IS NULL) AS unclassified_rows,
+            COUNT(*) FILTER (
+                WHERE is_core_fact_eligible IS NULL
+                   OR is_test_record IS NULL
+                   OR is_cancellation IS NULL
+                   OR is_bad_debt_adjustment IS NULL
+                   OR is_inventory_writeoff IS NULL
+                   OR is_zero_price IS NULL
+                   OR is_nominal_price IS NULL
+                   OR is_operational_charge IS NULL
+                   OR is_lens1_commercial IS NULL
+                   OR is_lens2_qualifying_purchase IS NULL
+                   OR is_revenue_included IS NULL
+            ) AS null_flag_rows,
+            COUNT(*) FILTER (
+                WHERE is_overlap_duplicate AND (
+                    disposition_class != 'cross_sheet_overlap_duplicate'
+                    OR is_core_fact_eligible
+                    OR is_test_record
+                    OR is_cancellation
+                    OR is_bad_debt_adjustment
+                    OR is_inventory_writeoff
+                    OR is_zero_price
+                    OR is_nominal_price
+                    OR is_operational_charge
+                    OR is_lens1_commercial
+                    OR is_lens2_qualifying_purchase
+                    OR is_revenue_included
+                )
+            ) AS bad_overlap_flag_rows,
+            COUNT(*) FILTER (
+                WHERE NOT is_overlap_duplicate AND (
+                    disposition_class = 'cross_sheet_overlap_duplicate'
+                    OR NOT is_core_fact_eligible
+                )
+            ) AS bad_dedup_flag_rows,
+            COUNT(*) FILTER (
+                WHERE is_lens2_qualifying_purchase AND NOT (
+                    is_lens1_commercial
+                    AND is_revenue_included
+                    AND is_customer_identified
+                    AND NOT is_test_record
+                    AND NOT is_cancellation
+                    AND NOT is_zero_price
+                )
+            ) AS bad_lens2_flag_rows,
+            COUNT(*) FILTER (
+                WHERE is_revenue_included != is_lens1_commercial
+            ) AS revenue_lens1_mismatch_rows,
+            COUNT(*) FILTER (
+                WHERE is_operational_charge AND (
+                    is_lens1_commercial OR is_lens2_qualifying_purchase OR is_revenue_included
+                )
+            ) AS bad_operational_flag_rows,
+            COUNT(*) FILTER (WHERE is_lens1_commercial) AS lens1_rows,
+            COUNT(*) FILTER (WHERE is_lens2_qualifying_purchase) AS lens2_rows,
+            COUNT(*) FILTER (WHERE is_revenue_included) AS rev_rows,
+            COUNT(*) FILTER (WHERE is_operational_charge) AS oper_rows,
+            COUNT(*) FILTER (WHERE is_nominal_price) AS nominal_rows,
+            COUNT(*) FILTER (
+                WHERE NOT is_overlap_duplicate AND NOT is_customer_identified
+            ) AS dedup_unident_rows
+        FROM {disp_tbl}
+        """
+    ).fetchone()
+    assert audit_row is not None
+    (
+        unclassified_rows,
+        null_flag_rows,
+        bad_overlap_flag_rows,
+        bad_dedup_flag_rows,
+        bad_lens2_flag_rows,
+        revenue_lens1_mismatch_rows,
+        bad_operational_flag_rows,
+        lens1_rows,
+        lens2_rows,
+        rev_rows,
+        oper_rows,
+        nominal_rows,
+        dedup_unident_rows,
+    ) = (int(v) for v in audit_row)
+
+    if unclassified_rows > 0:
+        samples = _sample_offending_rows(conn, disp_tbl, "disposition_class IS NULL")
+        raise CleaningInvariantError(
+            f"Unclassified rows detected ({unclassified_rows}): {samples}."
+        )
+    flag_failures: list[str] = []
+    for name, val in (
+        ("null_flag_rows", null_flag_rows),
+        ("bad_overlap_flag_rows", bad_overlap_flag_rows),
+        ("bad_dedup_flag_rows", bad_dedup_flag_rows),
+        ("bad_lens2_flag_rows", bad_lens2_flag_rows),
+        ("revenue_lens1_mismatch_rows", revenue_lens1_mismatch_rows),
+        ("bad_operational_flag_rows", bad_operational_flag_rows),
+    ):
+        if val != 0:
+            flag_failures.append(f"{name}={val}")
+    if flag_failures:
+        raise CleaningInvariantError(
+            "Analytical flag invariant violation(s): " + ", ".join(flag_failures)
+        )
+
+    grouped = conn.execute(
+        f"""
+        SELECT disposition_class, COUNT(*) AS cnt
+        FROM {disp_tbl}
+        GROUP BY disposition_class
+        """
+    ).fetchall()
+    disposition_counts: dict[str, int] = {bucket: 0 for bucket in DISPOSITION_CLASSES}
+    for bucket, cnt in grouped:
+        bucket_name = str(bucket)
+        if bucket_name not in disposition_counts:
+            raise CleaningInvariantError(f"Unexpected disposition_class value: {bucket_name!r}")
+        disposition_counts[bucket_name] = int(cnt)
+
+    overlap_cnt = disposition_counts["cross_sheet_overlap_duplicate"]
+    non_overlap_sum = sum(
+        cnt for name, cnt in disposition_counts.items() if name != "cross_sheet_overlap_duplicate"
+    )
+    total_cnt = overlap_cnt + non_overlap_sum
+    if (
+        overlap_cnt != expected_overlap
+        or non_overlap_sum != expected_deduped
+        or total_cnt != expected_total
+    ):
+        raise CleaningInvariantError(
+            f"Disposition sum conservation failed: overlap={overlap_cnt} (exp {expected_overlap}), "
+            f"deduped={non_overlap_sum} (exp {expected_deduped}), "
+            f"total={total_cnt} (exp {expected_total})."
+        )
+
+    return _DispositionSummary(
+        disposition_counts=disposition_counts,
+        lens1_commercial_rows=lens1_rows,
+        lens2_qualifying_purchase_rows=lens2_rows,
+        revenue_included_rows=rev_rows,
+        operational_charge_rows=oper_rows,
+        nominal_price_rows=nominal_rows,
+        deduped_unidentified_rows=dedup_unident_rows,
+    )
+
+
 def _validate_production_expectations(
     *,
     raw_rows: int,
@@ -1016,16 +1432,56 @@ def _validate_production_expectations(
         )
 
 
-def run_cleaning_foundation_on_connection(
+def _validate_production_disposition_expectations(summary: _DispositionSummary) -> None:
+    """Enforce exact 13-bucket and dual-lens production counts from specification Section 4.1."""
+    checks: list[tuple[str, int, int]] = [
+        (f"disposition[{name}]", summary.disposition_counts[name], expected)
+        for name, expected in EXPECTED_PRODUCTION_DISPOSITION_COUNTS.items()
+    ]
+    checks.extend(
+        [
+            (
+                "lens1_commercial_rows",
+                summary.lens1_commercial_rows,
+                EXPECTED_PRODUCTION_LENS1_COMMERCIAL_ROWS,
+            ),
+            (
+                "lens2_qualifying_purchase_rows",
+                summary.lens2_qualifying_purchase_rows,
+                EXPECTED_PRODUCTION_LENS2_QUALIFYING_ROWS,
+            ),
+            (
+                "nominal_price_rows",
+                summary.nominal_price_rows,
+                EXPECTED_PRODUCTION_NOMINAL_PRICE_ROWS,
+            ),
+            (
+                "deduped_unidentified_rows",
+                summary.deduped_unidentified_rows,
+                EXPECTED_PRODUCTION_DEDUPED_UNIDENTIFIED_ROWS,
+            ),
+        ]
+    )
+    failures = [f"{name}: expected {exp:,}, got {act:,}" for name, act, exp in checks if act != exp]
+    if failures:
+        raise CleaningInvariantError(
+            "Production disposition expectation check failed: " + "; ".join(failures)
+        )
+
+
+def _execute_cleaning_transaction(
     conn: duckdb.DuckDBPyConnection,
     *,
-    expect_production_counts: bool = False,
+    pipeline_stage: str,
+    run_prefix: str,
+    apply_dispositions: bool,
+    expect_production_counts: bool,
     _test_hook_after_insert: object | None = None,
-) -> CleaningFoundationResult:
-    """Execute Batch 1 cleaning foundation (schema, Task 3.3 overlap, Task 3.5 taxonomy)."""
+) -> tuple[CleaningFoundationResult, _DispositionSummary | None]:
+    """Execute transactional Batch 1 foundation and optional Batch 2 classification."""
     initialize_cleaning_schema(conn)
     started_at = datetime.now(tz=UTC).replace(microsecond=0)
-    cleaning_run_id = f"clean_b1_{started_at.strftime('%Y%m%dT%H%M%SZ')}_{uuid4().hex[:8]}"
+    cleaning_run_id = f"{run_prefix}_{started_at.strftime('%Y%m%dT%H%M%SZ')}_{uuid4().hex[:8]}"
     started_naive = started_at.replace(tzinfo=None)
 
     source_run_id, source_sha256, staging_rows = _fetch_latest_succeeded_staging_run(conn)
@@ -1035,7 +1491,7 @@ def run_cleaning_foundation_on_connection(
         source_ingestion_run_id=source_run_id,
         source_sha256=source_sha256,
         started_at_utc=started_naive,
-        pipeline_stage="batch1_foundation",
+        pipeline_stage=pipeline_stage,
     )
 
     raw_tbl = qualify_table(conn, RAW_TRANSACTIONS_TABLE)
@@ -1045,6 +1501,7 @@ def run_cleaning_foundation_on_connection(
     raw_map_temp = "temp_datalens_raw_to_canonical_sku"
 
     in_tx = False
+    disposition_summary: _DispositionSummary | None = None
     try:
         conn.begin()
         in_tx = True
@@ -1075,6 +1532,18 @@ def run_cleaning_foundation_on_connection(
                 f"Deduplicated conservation failed: {total_rows} - {overlap.matched_pairs} "
                 f"!= {deduped_rows}."
             )
+
+        if apply_dispositions:
+            _validate_row_anomalies(conn, disp_tbl=disp_tbl)
+            _apply_row_dispositions_and_flags(conn, disp_tbl=disp_tbl)
+            disposition_summary = _validate_disposition_invariants(
+                conn,
+                disp_tbl=disp_tbl,
+                expected_total=total_rows,
+                expected_overlap=overlap.matched_pairs,
+                expected_deduped=deduped_rows,
+            )
+
         if expect_production_counts:
             _validate_production_expectations(
                 raw_rows=total_rows,
@@ -1082,6 +1551,8 @@ def run_cleaning_foundation_on_connection(
                 deduped_rows=deduped_rows,
                 taxonomy=taxonomy,
             )
+            if disposition_summary is not None:
+                _validate_production_disposition_expectations(disposition_summary)
 
         if callable(_test_hook_after_insert):
             _test_hook_after_insert(conn)
@@ -1135,7 +1606,7 @@ def run_cleaning_foundation_on_connection(
             except duckdb.Error:
                 pass
 
-    return CleaningFoundationResult(
+    foundation = CleaningFoundationResult(
         cleaning_run_id=cleaning_run_id,
         source_ingestion_run_id=source_run_id,
         source_sha256=source_sha256,
@@ -1146,6 +1617,25 @@ def run_cleaning_foundation_on_connection(
         canonical_skus_total=taxonomy.canonical_skus_total,
         category_counts=dict(taxonomy.category_counts),
     )
+    return foundation, disposition_summary
+
+
+def run_cleaning_foundation_on_connection(
+    conn: duckdb.DuckDBPyConnection,
+    *,
+    expect_production_counts: bool = False,
+    _test_hook_after_insert: object | None = None,
+) -> CleaningFoundationResult:
+    """Execute Batch 1 cleaning foundation (schema, Task 3.3 overlap, Task 3.5 taxonomy)."""
+    foundation, _ = _execute_cleaning_transaction(
+        conn,
+        pipeline_stage="batch1_foundation",
+        run_prefix="clean_b1",
+        apply_dispositions=False,
+        expect_production_counts=expect_production_counts,
+        _test_hook_after_insert=_test_hook_after_insert,
+    )
+    return foundation
 
 
 def run_cleaning_foundation(
@@ -1158,6 +1648,57 @@ def run_cleaning_foundation(
     cfg = settings or get_settings()
     with duckdb_connection(duckdb_path, read_only=False, settings=cfg) as conn:
         return run_cleaning_foundation_on_connection(
+            conn,
+            expect_production_counts=expect_production_counts,
+        )
+
+
+def run_cleaning_dispositions_on_connection(
+    conn: duckdb.DuckDBPyConnection,
+    *,
+    expect_production_counts: bool = False,
+    _test_hook_after_insert: object | None = None,
+) -> CleaningDispositionsResult:
+    """Execute full Batch 2 cleaning: Batch 1 foundation, guards, dispositions, and flags."""
+    foundation, summary = _execute_cleaning_transaction(
+        conn,
+        pipeline_stage="batch2_dispositions",
+        run_prefix="clean_b2",
+        apply_dispositions=True,
+        expect_production_counts=expect_production_counts,
+        _test_hook_after_insert=_test_hook_after_insert,
+    )
+    assert summary is not None
+    return CleaningDispositionsResult(
+        cleaning_run_id=foundation.cleaning_run_id,
+        source_ingestion_run_id=foundation.source_ingestion_run_id,
+        source_sha256=foundation.source_sha256,
+        raw_rows_total=foundation.raw_rows_total,
+        overlap_pairs_matched=foundation.overlap_pairs_matched,
+        overlap_duplicates_removed=foundation.overlap_duplicates_removed,
+        deduped_rows_total=foundation.deduped_rows_total,
+        canonical_skus_total=foundation.canonical_skus_total,
+        category_counts=foundation.category_counts,
+        disposition_counts=summary.disposition_counts,
+        lens1_commercial_rows=summary.lens1_commercial_rows,
+        lens2_qualifying_purchase_rows=summary.lens2_qualifying_purchase_rows,
+        revenue_included_rows=summary.revenue_included_rows,
+        operational_charge_rows=summary.operational_charge_rows,
+        nominal_price_rows=summary.nominal_price_rows,
+        deduped_unidentified_rows=summary.deduped_unidentified_rows,
+    )
+
+
+def run_cleaning_dispositions(
+    duckdb_path: Path | str | None = None,
+    *,
+    expect_production_counts: bool = False,
+    settings: Settings | None = None,
+) -> CleaningDispositionsResult:
+    """Open configured DuckDB write connection cleanly and execute Batch 2 dispositions."""
+    cfg = settings or get_settings()
+    with duckdb_connection(duckdb_path, read_only=False, settings=cfg) as conn:
+        return run_cleaning_dispositions_on_connection(
             conn,
             expect_production_counts=expect_production_counts,
         )

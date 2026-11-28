@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from pathlib import Path
 
 import duckdb
 import pytest
@@ -13,6 +14,7 @@ from backend.core.db import duckdb_connection
 from backend.pipeline.audit import ALL_CATEGORIES, classify_from_evidence
 from backend.pipeline.cleaning import (
     CLEANING_RUNS_TABLE,
+    DISPOSITION_CLASSES,
     ROW_DISPOSITIONS_TABLE,
     STOCK_CODE_TAXONOMY_TABLE,
     CleaningInvariantError,
@@ -20,6 +22,8 @@ from backend.pipeline.cleaning import (
     OverlapMismatchError,
     collect_stock_code_evidence_safe,
     qualify_table,
+    run_cleaning_dispositions,
+    run_cleaning_dispositions_on_connection,
     run_cleaning_foundation_on_connection,
 )
 from backend.pipeline.staging import (
@@ -1253,3 +1257,1043 @@ def test_success_finalization_failure_rolls_back_snapshot_logs_failed_and_allows
         ).fetchall()
         assert [row[0] for row in statuses].count("succeeded") == 2
         assert [row[0] for row in statuses].count("failed") == 1
+
+
+def test_batch2_all_13_dispositions_precedence_flags_and_null_customers(
+    tmp_path: Path,
+) -> None:
+    """Verify all 13 mutually exclusive buckets, precedence rules, NULL IDs, and flags."""
+    dt_overlap = datetime(2010, 12, 5, 11, 0)
+    rows = [
+        # 1. cross_sheet_overlap_duplicate (survivor on Sheet 1, dropped copy on Sheet 2)
+        _row("Year 2009-2010", 2, "536500", "85123A", "CREAM HEART", 3, dt_overlap, "2.5500", 1001),
+        _row("Year 2010-2011", 2, "536500", "85123A", "CREAM HEART", 3, dt_overlap, "2.5500", 1001),
+        # 2. test_record: positive paid + C-row + zero-price identified + zero-price unident
+        _row(
+            "Year 2009-2010",
+            3,
+            "490001",
+            "TEST001",
+            "This is a test product.",
+            1,
+            datetime(2010, 5, 1, 9, 0),
+            "4.5000",
+            12345,
+        ),
+        _row(
+            "Year 2009-2010",
+            4,
+            "C525272",
+            "TEST001",
+            "This is a test product.",
+            -1,
+            datetime(2010, 5, 1, 9, 5),
+            "4.5000",
+            12345,
+        ),
+        _row(
+            "Year 2009-2010",
+            5,
+            "497819",
+            "TEST001",
+            "This is a test product.",
+            1,
+            datetime(2010, 5, 1, 9, 10),
+            "0.0000",
+            12345,
+        ),
+        _row(
+            "Year 2009-2010",
+            6,
+            "493294",
+            "TEST002",
+            "This is a test product.",
+            1,
+            datetime(2010, 5, 1, 9, 15),
+            "0.0000",
+            None,
+        ),
+        # 3. bad_debt_adjustment_A (both negative price and positive offset)
+        _row(
+            "Year 2009-2010",
+            7,
+            "A506401",
+            "B",
+            "Adjust bad debt",
+            1,
+            datetime(2010, 4, 29, 13, 36),
+            "-53594.3600",
+            None,
+        ),
+        _row(
+            "Year 2010-2011",
+            10,
+            "A563185",
+            "B",
+            "Adjust bad debt",
+            1,
+            datetime(2011, 8, 12, 14, 50),
+            "11062.0600",
+            None,
+        ),
+        # 4. cancellation_C_positive_exception (C496350: M with positive qty)
+        _row(
+            "Year 2009-2010",
+            8,
+            "C496350",
+            "M",
+            "Manual",
+            1,
+            datetime(2010, 2, 1, 10, 0),
+            "373.5700",
+            None,
+        ),
+        # 5a. cancellation_C_merchandise
+        _row(
+            "Year 2009-2010",
+            9,
+            "C513477",
+            "PADS",
+            "PADS TO MATCH ALL CUSHIONS",
+            -1,
+            datetime(2010, 6, 25, 14, 0),
+            "36.6000",
+            17850,
+        ),
+        # 5b. cancellation_C_operational_other (D + M negative cancellations)
+        _row(
+            "Year 2009-2010",
+            10,
+            "C536502",
+            "D",
+            "Discount",
+            -1,
+            datetime(2010, 7, 1, 10, 0),
+            "5.0000",
+            1001,
+        ),
+        # 6. inventory_writeoff_neg_qty_price0 (merchandise writeoff + unresolved writeoff)
+        _row(
+            "Year 2009-2010",
+            11,
+            "498144",
+            "85123A",
+            "No Stock",
+            -5,
+            datetime(2010, 7, 2, 10, 0),
+            "0.0000",
+            None,
+        ),
+        _row(
+            "Year 2009-2010",
+            12,
+            "498145",
+            "85999",
+            "damages",
+            -3,
+            datetime(2010, 7, 3, 10, 0),
+            "0.0000",
+            None,
+        ),
+        # 7a. zero_price_pos_qty_identified (merchandise + M + PADS at price=0)
+        _row(
+            "Year 2009-2010",
+            13,
+            "500010",
+            "85123A",
+            "CREAM HEART",
+            2,
+            datetime(2010, 7, 4, 10, 0),
+            "0.0000",
+            1002,
+        ),
+        _row(
+            "Year 2009-2010",
+            14,
+            "500011",
+            "M",
+            "Manual",
+            1,
+            datetime(2010, 7, 5, 10, 0),
+            "0.0000",
+            1002,
+        ),
+        _row(
+            "Year 2010-2011",
+            11,
+            "568158",
+            "PADS",
+            "PADS TO MATCH ALL CUSHIONS",
+            1,
+            datetime(2011, 9, 25, 12, 0),
+            "0.0000",
+            16133,
+        ),
+        # 7b. zero_price_pos_qty_unidentified (merchandise + unresolved null-desc)
+        _row(
+            "Year 2009-2010",
+            15,
+            "500012",
+            "85123A",
+            "CREAM HEART",
+            4,
+            datetime(2010, 7, 6, 10, 0),
+            "0.0000",
+            None,
+        ),
+        _row(
+            "Year 2010-2011",
+            12,
+            "540002",
+            "85123B",
+            None,
+            2,
+            datetime(2011, 2, 1, 11, 0),
+            "0.0000",
+            None,
+        ),
+        # 8a. valid_paid_merchandise_identified (standard merch + nominal 0.0010 PADS)
+        _row(
+            "Year 2009-2010",
+            16,
+            "500013",
+            "PADS",
+            "PADS TO MATCH ALL CUSHIONS",
+            1,
+            datetime(2010, 7, 7, 10, 0),
+            "0.0010",
+            1003,
+        ),
+        # 8b. valid_paid_merchandise_unidentified
+        _row(
+            "Year 2010-2011",
+            13,
+            "540003",
+            "85123A",
+            "CREAM HEART",
+            2,
+            datetime(2011, 2, 2, 10, 0),
+            "2.9500",
+            None,
+        ),
+        # 9a. valid_paid_operational_identified (M + DOT)
+        _row(
+            "Year 2009-2010",
+            17,
+            "500014",
+            "M",
+            "Manual",
+            1,
+            datetime(2010, 7, 8, 10, 0),
+            "10.0000",
+            1004,
+        ),
+        _row(
+            "Year 2009-2010",
+            18,
+            "500015",
+            "DOT",
+            "DOTCOM POSTAGE",
+            1,
+            datetime(2010, 7, 9, 10, 0),
+            "15.0000",
+            1004,
+        ),
+        # 9b. valid_paid_operational_unidentified (CRUK + GIFT)
+        _row(
+            "Year 2010-2011",
+            14,
+            "540004",
+            "CRUK",
+            "CRUK Commission",
+            1,
+            datetime(2011, 2, 3, 10, 0),
+            "12.0000",
+            None,
+        ),
+    ]
+
+    db_path = tmp_path / "batch2_test.duckdb"
+    with duckdb_connection(db_path, read_only=False) as conn:
+        _seed_staging(conn, rows, run_id="ingest_b2")
+
+    res = run_cleaning_dispositions(db_path)
+
+    assert set(res.disposition_counts.keys()) == set(DISPOSITION_CLASSES)
+    assert res.raw_rows_total == len(rows)
+    assert res.overlap_pairs_matched == 1
+    assert res.deduped_rows_total == len(rows) - 1
+    assert res.disposition_counts == {
+        "cross_sheet_overlap_duplicate": 1,
+        "test_record": 4,
+        "bad_debt_adjustment_A": 2,
+        "cancellation_C_positive_exception": 1,
+        "cancellation_C_merchandise": 1,
+        "cancellation_C_operational_other": 1,
+        "inventory_writeoff_neg_qty_price0": 2,
+        "zero_price_pos_qty_identified": 3,
+        "zero_price_pos_qty_unidentified": 2,
+        "valid_paid_merchandise_identified": 2,
+        "valid_paid_merchandise_unidentified": 1,
+        "valid_paid_operational_identified": 2,
+        "valid_paid_operational_unidentified": 1,
+    }
+    assert res.lens1_commercial_rows == 3
+    assert res.lens2_qualifying_purchase_rows == 2
+    assert res.revenue_included_rows == 3
+    assert res.operational_charge_rows == 3
+    assert res.nominal_price_rows == 1
+    assert res.deduped_unidentified_rows == 10
+
+    with duckdb_connection(db_path, read_only=True) as conn:
+        disp_tbl = qualify_table(conn, ROW_DISPOSITIONS_TABLE)
+        rows_by_key = {
+            (r[0], r[1]): r[2:]
+            for r in conn.execute(
+                f"""
+                SELECT
+                    source_sheet,
+                    excel_row,
+                    disposition_class,
+                    customer_id,
+                    is_customer_identified,
+                    is_core_fact_eligible,
+                    is_test_record,
+                    is_cancellation,
+                    is_bad_debt_adjustment,
+                    is_inventory_writeoff,
+                    is_zero_price,
+                    is_nominal_price,
+                    is_operational_charge,
+                    is_lens1_commercial,
+                    is_lens2_qualifying_purchase,
+                    is_revenue_included
+                FROM {disp_tbl}
+                """
+            ).fetchall()
+        }
+
+        assert len(rows_by_key) == len(rows)
+        # Overlap duplicate on Sheet 2 row 2 has all analytical eligibility flags FALSE.
+        assert rows_by_key[("Year 2010-2011", 2)] == (
+            "cross_sheet_overlap_duplicate",
+            1001,
+            True,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+        )
+        # Overlap survivor on Sheet 1 row 2 enters Lens 1 & Lens 2.
+        assert rows_by_key[("Year 2009-2010", 2)] == (
+            "valid_paid_merchandise_identified",
+            1001,
+            True,
+            True,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            True,
+            True,
+            True,
+        )
+        # TEST001 C-row stays test_record and does NOT trigger is_cancellation.
+        assert rows_by_key[("Year 2009-2010", 4)] == (
+            "test_record",
+            12345,
+            True,
+            True,
+            True,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+        )
+        # TEST002 price=0 retains is_zero_price=True and preserves NULL customer_id.
+        assert rows_by_key[("Year 2009-2010", 6)] == (
+            "test_record",
+            None,
+            False,
+            True,
+            True,
+            False,
+            False,
+            False,
+            True,
+            False,
+            False,
+            False,
+            False,
+            False,
+        )
+        # PADS 0.0010 qualifies for Lens 1, Lens 2, revenue, and is_nominal_price=True.
+        assert rows_by_key[("Year 2009-2010", 16)] == (
+            "valid_paid_merchandise_identified",
+            1003,
+            True,
+            True,
+            False,
+            False,
+            False,
+            False,
+            False,
+            True,
+            False,
+            True,
+            True,
+            True,
+        )
+        # PADS price=0 excluded from Lens 1/Lens 2/nominal.
+        assert rows_by_key[("Year 2010-2011", 11)] == (
+            "zero_price_pos_qty_identified",
+            16133,
+            True,
+            True,
+            False,
+            False,
+            False,
+            False,
+            True,
+            False,
+            False,
+            False,
+            False,
+            False,
+        )
+        # Unidentified paid merchandise keeps NULL customer_id and is in Lens 1 + revenue only.
+        assert rows_by_key[("Year 2010-2011", 13)] == (
+            "valid_paid_merchandise_unidentified",
+            None,
+            False,
+            True,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            True,
+            False,
+            True,
+        )
+        # M paid row stays operational, excluded from merchandise Lens 1/Lens 2/revenue.
+        assert rows_by_key[("Year 2009-2010", 17)] == (
+            "valid_paid_operational_identified",
+            1004,
+            True,
+            True,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            True,
+            False,
+            False,
+            False,
+        )
+        # Bad debt A506401 carries is_bad_debt_adjustment=True only.
+        assert rows_by_key[("Year 2009-2010", 7)] == (
+            "bad_debt_adjustment_A",
+            None,
+            False,
+            True,
+            False,
+            False,
+            True,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+        )
+        # Positive cancellation C496350 carries is_cancellation=True and stays out of Lens 1/2.
+        assert rows_by_key[("Year 2009-2010", 8)] == (
+            "cancellation_C_positive_exception",
+            None,
+            False,
+            True,
+            False,
+            True,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+            False,
+        )
+        # Inventory write-off 498144 sets is_inventory_writeoff=True and is_zero_price=True.
+        assert rows_by_key[("Year 2009-2010", 11)] == (
+            "inventory_writeoff_neg_qty_price0",
+            None,
+            False,
+            True,
+            False,
+            False,
+            False,
+            True,
+            True,
+            False,
+            False,
+            False,
+            False,
+            False,
+        )
+
+
+@pytest.mark.parametrize(
+    ("bad_rows", "expected_match"),
+    [
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "500100",
+                    "85123A",
+                    "CREAM HEART",
+                    0,
+                    datetime(2010, 5, 2, 10, 0),
+                    "2.5500",
+                    1001,
+                )
+            ],
+            "zero_quantity",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "500101",
+                    "85123A",
+                    "CREAM HEART",
+                    1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "-2.5500",
+                    1001,
+                )
+            ],
+            "non_adjustment_negative_price",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "C500102",
+                    "85123A",
+                    "CREAM HEART",
+                    -1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "-2.5500",
+                    1001,
+                )
+            ],
+            "non_adjustment_negative_price",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "A500103",
+                    "B",
+                    "Adjust bad debt",
+                    -1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "-10.0000",
+                    None,
+                )
+            ],
+            "invalid_adjustment_A_row",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "A500104",
+                    "B",
+                    "Adjust bad debt",
+                    1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "0.0000",
+                    None,
+                )
+            ],
+            "invalid_adjustment_A_row",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "C500105",
+                    "85123A",
+                    "CREAM HEART",
+                    -1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "0.0000",
+                    1001,
+                )
+            ],
+            "non_positive_price_cancellation_C",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "500106",
+                    "85123A",
+                    "CREAM HEART",
+                    -2,
+                    datetime(2010, 5, 2, 10, 0),
+                    "2.5500",
+                    None,
+                )
+            ],
+            "non_ca_negative_quantity_outside_writeoff_exception",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "500107",
+                    "85123A",
+                    "No Stock",
+                    -2,
+                    datetime(2010, 5, 2, 10, 0),
+                    "0.0000",
+                    1001,
+                )
+            ],
+            "non_ca_negative_quantity_outside_writeoff_exception",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "500108",
+                    "85999",
+                    "damages",
+                    1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "1.0000",
+                    None,
+                )
+            ],
+            "unresolved_stock_code_positive_price",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "500109",
+                    "MYSTERY_ALPHA",
+                    "MYSTERY ITEM",
+                    1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "9.9900",
+                    1001,
+                )
+            ],
+            "unresolved_stock_code_positive_price",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "500110",
+                    "GIFT",
+                    "Voucher",
+                    1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "10.0000",
+                    None,
+                )
+            ],
+            "unresolved_stock_code_positive_price",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    None,
+                    "85123A",
+                    "CREAM HEART",
+                    1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "2.5500",
+                    1001,
+                )
+            ],
+            "missing_required_fields",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "500111",
+                    "   ",
+                    "BLANK",
+                    1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "0.0000",
+                    None,
+                )
+            ],
+            "missing_required_fields",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "500112",
+                    "85123A",
+                    "CREAM HEART",
+                    1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "2.5500",
+                    1001,
+                ),
+                _row(
+                    "Year 2009-2010",
+                    4,
+                    "500112",
+                    "85123A",
+                    "CREAM HEART",
+                    1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "2.5500",
+                    1002,
+                ),
+            ],
+            "mixed-customer invoice",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "500113",
+                    "85123A",
+                    "CREAM HEART",
+                    1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "2.5500",
+                    1001,
+                ),
+                _row(
+                    "Year 2009-2010",
+                    4,
+                    "500113",
+                    "85123A",
+                    "CREAM HEART",
+                    1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "2.5500",
+                    None,
+                ),
+            ],
+            "mixed-customer invoice",
+        ),
+        (
+            [
+                _row(
+                    "Year 2009-2010",
+                    3,
+                    "500114",
+                    "85123A",
+                    "CREAM HEART",
+                    1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "2.5500",
+                    1001,
+                    country="United Kingdom",
+                ),
+                _row(
+                    "Year 2009-2010",
+                    4,
+                    "500114",
+                    "85123A",
+                    "CREAM HEART",
+                    1,
+                    datetime(2010, 5, 2, 10, 0),
+                    "2.5500",
+                    1001,
+                    country="France",
+                ),
+            ],
+            "mixed-country invoice",
+        ),
+    ],
+)
+def test_batch2_anomaly_guards_fail_closed_and_preserve_prior_snapshot(
+    bad_rows: list[StagedSourceRow],
+    expected_match: str,
+) -> None:
+    baseline_rows = [
+        _row(
+            "Year 2009-2010",
+            2,
+            "490001",
+            "85123A",
+            "CREAM HEART",
+            2,
+            datetime(2010, 5, 1, 9, 0),
+            "2.5500",
+            1001,
+        ),
+    ]
+
+    with duckdb_connection(":memory:") as conn:
+        _seed_staging(conn, baseline_rows, run_id="ingest_base")
+        res_base = run_cleaning_dispositions_on_connection(conn)
+
+        disp_tbl = qualify_table(conn, ROW_DISPOSITIONS_TABLE)
+        tax_tbl = qualify_table(conn, STOCK_CODE_TAXONOMY_TABLE)
+        runs_tbl = qualify_table(conn, CLEANING_RUNS_TABLE)
+        snap_disp = conn.execute(
+            f"SELECT * FROM {disp_tbl} ORDER BY source_sheet, excel_row"
+        ).fetchall()
+        snap_tax = conn.execute(f"SELECT * FROM {tax_tbl} ORDER BY stock_code_canonical").fetchall()
+
+        _seed_staging(conn, baseline_rows + bad_rows, run_id="ingest_bad")
+        with pytest.raises(CleaningInvariantError, match=expected_match):
+            run_cleaning_dispositions_on_connection(conn)
+
+        # Rollback preserves prior Batch 2 snapshot intact and drops temp tables.
+        assert (
+            conn.execute(f"SELECT * FROM {disp_tbl} ORDER BY source_sheet, excel_row").fetchall()
+            == snap_disp
+        )
+        assert (
+            conn.execute(f"SELECT * FROM {tax_tbl} ORDER BY stock_code_canonical").fetchall()
+            == snap_tax
+        )
+        for temp_name in ("temp_datalens_overlap_pairs", "temp_datalens_raw_to_canonical_sku"):
+            with pytest.raises(duckdb.CatalogException):
+                conn.execute(f"SELECT * FROM {temp_name}")
+
+        failed_audit = conn.execute(
+            f"""
+            SELECT source_ingestion_run_id, status, error_category, pipeline_stage
+            FROM {runs_tbl}
+            WHERE cleaning_run_id != ?
+            """,
+            [res_base.cleaning_run_id],
+        ).fetchone()
+        assert failed_audit == (
+            "ingest_bad",
+            "failed",
+            "cleaning_invariant_violation",
+            "batch2_dispositions",
+        )
+
+
+def test_batch2_production_count_guards_and_success_finalization_rollback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rows_v1 = [
+        _row(
+            "Year 2009-2010",
+            2,
+            "490001",
+            "85123A",
+            "CREAM HEART",
+            1,
+            datetime(2010, 5, 1, 9, 0),
+            "2.5500",
+            1001,
+        ),
+    ]
+    rows_v2 = [
+        _row(
+            "Year 2010-2011",
+            2,
+            "540001",
+            "22423",
+            "REGENCY CAKESTAND 3 TIER",
+            2,
+            datetime(2011, 2, 1, 10, 0),
+            "12.7500",
+            13001,
+        ),
+    ]
+
+    with duckdb_connection(":memory:") as conn:
+        disp_tbl = qualify_table(conn, ROW_DISPOSITIONS_TABLE)
+        tax_tbl = qualify_table(conn, STOCK_CODE_TAXONOMY_TABLE)
+        runs_tbl = qualify_table(conn, CLEANING_RUNS_TABLE)
+
+        _seed_staging(conn, rows_v1, run_id="ingest_r1")
+        with pytest.raises(CleaningInvariantError, match="1,067,371"):
+            run_cleaning_dispositions_on_connection(conn, expect_production_counts=True)
+
+        guard_rows = conn.execute(
+            f"""
+            SELECT
+                cleaning_run_id,
+                source_ingestion_run_id,
+                status,
+                error_category,
+                raw_rows_total,
+                pipeline_stage
+            FROM {runs_tbl}
+            """
+        ).fetchall()
+        assert len(guard_rows) == 1
+        guard_fail_id = str(guard_rows[0][0])
+        assert guard_rows[0][1:] == (
+            "ingest_r1",
+            "failed",
+            "cleaning_invariant_violation",
+            0,
+            "batch2_dispositions",
+        )
+
+        res1 = run_cleaning_dispositions_on_connection(conn)
+        assert res1.cleaning_run_id != guard_fail_id
+        assert res1.deduped_rows_total == 1
+
+        snap1_disp = conn.execute(
+            f"SELECT * FROM {disp_tbl} ORDER BY source_sheet, excel_row"
+        ).fetchall()
+        snap1_tax = conn.execute(
+            f"SELECT * FROM {tax_tbl} ORDER BY stock_code_canonical"
+        ).fetchall()
+
+        _seed_staging(conn, rows_v2, run_id="ingest_r2")
+        original_finalize = cleaning_module._finalize_cleaning_run
+
+        def _fail_success(target_conn: duckdb.DuckDBPyConnection, **kwargs: object) -> None:
+            if kwargs.get("status") == "succeeded":
+                raise RuntimeError("Simulated Batch 2 finalization failure")
+            original_finalize(target_conn, **kwargs)  # type: ignore[arg-type]
+
+        monkeypatch.setattr(cleaning_module, "_finalize_cleaning_run", _fail_success)
+        with pytest.raises(RuntimeError, match="Simulated Batch 2 finalization failure"):
+            run_cleaning_dispositions_on_connection(conn)
+        monkeypatch.undo()
+
+        assert (
+            conn.execute(f"SELECT * FROM {disp_tbl} ORDER BY source_sheet, excel_row").fetchall()
+            == snap1_disp
+        )
+        assert (
+            conn.execute(f"SELECT * FROM {tax_tbl} ORDER BY stock_code_canonical").fetchall()
+            == snap1_tax
+        )
+        for temp_name in ("temp_datalens_overlap_pairs", "temp_datalens_raw_to_canonical_sku"):
+            with pytest.raises(duckdb.CatalogException):
+                conn.execute(f"SELECT * FROM {temp_name}")
+
+        finalize_fail_rows = conn.execute(
+            f"""
+            SELECT
+                cleaning_run_id,
+                source_ingestion_run_id,
+                status,
+                error_category,
+                error_message,
+                raw_rows_total,
+                pipeline_stage
+            FROM {runs_tbl}
+            WHERE source_ingestion_run_id = 'ingest_r2'
+            """
+        ).fetchall()
+        assert len(finalize_fail_rows) == 1
+        finalize_fail_id = str(finalize_fail_rows[0][0])
+        assert finalize_fail_rows[0][1:] == (
+            "ingest_r2",
+            "failed",
+            "unexpected_error",
+            "Simulated Batch 2 finalization failure",
+            0,
+            "batch2_dispositions",
+        )
+
+        res_ok = run_cleaning_dispositions_on_connection(conn)
+        assert res_ok.cleaning_run_id != finalize_fail_id
+        assert res_ok.source_ingestion_run_id == "ingest_r2"
+        assert res_ok.disposition_counts["valid_paid_merchandise_identified"] == 1
+        assert res_ok.lens2_qualifying_purchase_rows == 1
+        tax_skus = conn.execute(f"SELECT stock_code_canonical FROM {tax_tbl}").fetchall()
+        assert tax_skus == [("22423",)]
+
+        runs_by_id = {
+            str(r[0]): r[1:]
+            for r in conn.execute(
+                f"""
+                SELECT
+                    cleaning_run_id,
+                    source_ingestion_run_id,
+                    status,
+                    error_category,
+                    raw_rows_total,
+                    pipeline_stage
+                FROM {runs_tbl}
+                """
+            ).fetchall()
+        }
+        assert runs_by_id == {
+            guard_fail_id: (
+                "ingest_r1",
+                "failed",
+                "cleaning_invariant_violation",
+                0,
+                "batch2_dispositions",
+            ),
+            res1.cleaning_run_id: (
+                "ingest_r1",
+                "succeeded",
+                None,
+                1,
+                "batch2_dispositions",
+            ),
+            finalize_fail_id: (
+                "ingest_r2",
+                "failed",
+                "unexpected_error",
+                0,
+                "batch2_dispositions",
+            ),
+            res_ok.cleaning_run_id: (
+                "ingest_r2",
+                "succeeded",
+                None,
+                1,
+                "batch2_dispositions",
+            ),
+        }
