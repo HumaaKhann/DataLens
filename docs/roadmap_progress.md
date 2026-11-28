@@ -1,7 +1,7 @@
 # DataLens — Project Roadmap & Progress Record
 
-- **Last updated:** 2026-11-27
-- **Current Stage:** Phase 3, Task 3.1 — Cleaning Specification Documentation In Progress (Pending Review; Phase 2 Verified Complete)
+- **Last updated:** 2026-11-28
+- **Current Stage:** Phase 3, Task 3.6 — Outlier/Extreme-Value Flags and Cross-Category Offset Audit (Tasks 3.1–3.5 complete)
 
 > [!NOTE]
 > No standalone 80-task master checklist file was present in the repository at project initialization. This file preserves the Phase 0–2+ task numbering and records verified completion status strictly from executed checks.
@@ -51,10 +51,10 @@
 
 ---
 
-## Phase 3 — Data Cleaning and Dimensional Modelling (**IN PROGRESS — Task 3.1 Pending Review**)
+## Phase 3 — Data Cleaning and Dimensional Modelling (**IN PROGRESS — Tasks 3.1–3.5 Complete**)
 
 | Task | Description | Status | Notes |
 | :--- | :--- | :--- | :--- |
-| **3.1** | Define cleaning rules and business semantics | **Documentation In Progress (Pending Review)** | Read-only targeted investigations completed; formal cleaning specification drafted in [`phase3_cleaning_specification.md`](./methodology/phase3_cleaning_specification.md), policy aligned in [`cleaning_policy.md`](./methodology/cleaning_policy.md), and four-schema storage/key contracts documented in [`ADR-001-architecture.md`](./decisions/ADR-001-architecture.md). Implementation deferred pending review; not marked complete. |
+| **3.1** | Define cleaning rules and business semantics | **Verified Complete — Documentation Reviewed and Approved** | Four documents reviewed and approved on 2026-11-28: [cleaning specification](./methodology/phase3_cleaning_specification.md), [cleaning policy](./methodology/cleaning_policy.md), [ADR-001 architecture](./decisions/ADR-001-architecture.md), and [ADR-002 analytics lenses](./decisions/ADR-002-analytics-lenses.md). Cross-document consistency, Markdown links, disposition definitions, analytical flags, production reconciliations, nullable customer semantics, and core-refresh boundaries reviewed. No implementation changes were part of this documentation approval. |
 | **3.2–3.5** | Missing customer IDs, cross-sheet duplicates, cancellations/adjustments, non-product codes, cleaning dispositions, and analytical eligibility flags | **Verified Complete — Production Validated** | Implemented in `backend/pipeline/cleaning.py` with tests in `tests/test_cleaning_pipeline.py`. Commits: `556c064` and `26be0fd`. Verification: focused cleaning tests (31 passed), full suite (100 passed), Ruff lint and formatting passed, and production cleaning completed with `expect_production_counts=True`. Production results: 1,067,371 raw rows, 22,523 matched overlap pairs, 1,044,848 deduplicated rows, 5,131 canonical SKUs, 4,736 confirmed merchandise SKUs, 1,014,994 Lens 1 rows, and 788,113 Lens 2 rows. Persisted audit status, source SHA-256 linkage, taxonomy, dispositions, staging preservation, and core eligibility consistency independently verified. |
 | **3.6–3.9** | Outlier/extreme-value flags and cross-category offset audit; dimensions (`dim_customer`, `dim_product`, `dim_date`); `fact_invoice_lines`; end-to-end reconciliation and data-quality tests | **Pending** | Not started. Tasks 3.2–3.5 are production-validated. Next implementation batch. Exact outlier thresholds remain to be established in Task `3.6`; Phase 4 metric formulas and Phase 5 ML cutoffs remain deferred. |
