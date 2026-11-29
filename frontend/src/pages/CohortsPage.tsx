@@ -241,7 +241,7 @@ export function CohortsPage({ search = "", onSyncSearch = () => {} }: CohortsPag
   return (
     <>
       <PageHeader
-        eyebrow="Phase 8 · Acquisition Cohorts & Retention"
+        eyebrow="Acquisition Cohorts & Retention"
         title="Cohort Retention Explorer"
         subtitle="Lens 2 identified-buyer acquisition cohorts tracked monthly from initial paid purchase (M0) through M+n retention horizons."
         meta={

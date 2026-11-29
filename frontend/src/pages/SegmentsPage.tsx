@@ -538,7 +538,7 @@ export function SegmentsPage({ search, onSyncSearch, onNavigate }: SegmentsPageP
   return (
     <>
       <PageHeader
-        eyebrow="Phase 8 · Cohorts, Rules & Retention Watchlist"
+        eyebrow="Cohorts, Rules & Retention Watchlist"
         title="Segment Builder & Retention Watchlist"
         subtitle="Build server-validated Lens 2 customer cohorts over allowlisted attributes or inspect trailing-90d purchase-inactivity watchlists."
         meta={
@@ -555,8 +555,8 @@ export function SegmentsPage({ search, onSyncSearch, onNavigate }: SegmentsPageP
 
       <NoticeBanner tone="info">
         <strong>Analytical Definition:</strong> Watchlist cohorts isolate Lens 2 buyers based on
-        Phase 4/5 trailing-90d purchase inactivity and RFM attributes—90-day inactivity is an
-        engagement threshold, not permanent churn.
+        trailing-90d purchase inactivity and RFM attributes—90-day inactivity is an engagement
+        threshold, not permanent churn.
       </NoticeBanner>
 
       <ChartCard

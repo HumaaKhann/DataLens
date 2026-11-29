@@ -74,6 +74,7 @@ describe("DataLens Phase 8 Batch 1 — Utilities, Navigation & Config", () => {
 
     assert.equal(env.normalizeBaseUrl(undefined), "http://127.0.0.1:8000");
     assert.equal(env.normalizeBaseUrl("http://localhost:8080///"), "http://localhost:8080");
+    assert.equal(env.normalizeBaseUrl("/"), "");
 
     const indexed = cohorts.indexCohortMatrix(
       [

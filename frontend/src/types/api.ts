@@ -172,7 +172,7 @@ export interface ErrorResponse {
   status_code: number;
 }
 
-/** Predictable health-check payload confirming the API is running. */
+/** Predictable liveness payload confirming the API process is running. */
 export interface HealthResponse {
   status: "ok";
   service: string;
@@ -370,6 +370,17 @@ export interface ProductReturnsSummaryResponse {
   top_cancellation_skus: ProductListItem[];
   top_volume_filtered_cancel_ratio_skus: ProductListItem[];
   monthly_return_trend: ReturnTrendMonthlyPoint[];
+}
+
+/** Operational readiness payload verifying read-only DuckDB & mart availability. */
+export interface ReadyResponse {
+  status: "ready";
+  service: string;
+  version: string;
+  environment: string;
+  duckdb_mode: "read_only";
+  latest_mart_refresh_run_id: string | null;
+  latest_mart_refresh_started_at_utc: string | null;
 }
 
 /** Monthly Lens 1 merchandise cancellation value & rate series. */
@@ -606,4 +617,5 @@ export const API_ENDPOINTS = {
   "/api/v1/segments/query": "/api/v1/segments/query",
   "/api/v1/segments/schema": "/api/v1/segments/schema",
   "/health": "/health",
+  "/health/ready": "/health/ready",
 } as const;

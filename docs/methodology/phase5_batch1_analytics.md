@@ -177,8 +177,8 @@ xychart-beta
 ## 5. Task 5.4 — Deterministic RFM Customer Segmentation
 
 Version-controlled SQL scripts:
-- [01_rfm_customer_segments.sql](file:///C:/Users/Nahila/Documents/DevProjects/Personal/DataLens/sql/analytics/01_rfm_customer_segments.sql) -> `marts.mart_rfm_customer_segments` (`5,852` rows)
-- [02_rfm_segment_summary.sql](file:///C:/Users/Nahila/Documents/DevProjects/Personal/DataLens/sql/analytics/02_rfm_segment_summary.sql) -> `marts.mart_rfm_segment_summary` (`7` rows)
+- [01_rfm_customer_segments.sql](../../sql/analytics/01_rfm_customer_segments.sql) -> `marts.mart_rfm_customer_segments` (`5,852` rows)
+- [02_rfm_segment_summary.sql](../../sql/analytics/02_rfm_segment_summary.sql) -> `marts.mart_rfm_segment_summary` (`7` rows)
 
 ### 5.1 Population & Feature Definitions
 

@@ -119,6 +119,10 @@ class AnalyticsRepository(
                 f"Analytical mart table '{table_name}' is unavailable: {exc}"
             ) from exc
 
+    def verify_marts_ready(self) -> tuple[str | None, datetime | None]:
+        """Confirm that a succeeded mart refresh run exists in marts.mart_refresh_runs."""
+        return self._verify_marts_ready()
+
     def _verify_marts_ready(self) -> tuple[str | None, datetime | None]:
         runs_tbl = self._qualify(MART_REFRESH_RUNS_TABLE)
         try:

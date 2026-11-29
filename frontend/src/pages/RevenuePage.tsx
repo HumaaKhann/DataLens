@@ -242,7 +242,7 @@ export function RevenuePage({ search = "", onSyncSearch = () => {} }: RevenuePag
   return (
     <>
       <PageHeader
-        eyebrow="Phase 8 · Revenue & Calendar Dynamics"
+        eyebrow="Revenue & Calendar Dynamics"
         title="Revenue & Seasonality Explorer"
         subtitle="Inspect Lens 1 Gross/Net Merchandise Revenue, unlinked C-cancellation exposure, YoY full-month growth, and open-day weekday patterns."
         meta={

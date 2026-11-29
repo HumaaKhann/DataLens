@@ -47,11 +47,11 @@ export function OverviewPage() {
     return (
       <>
         <PageHeader
-          eyebrow="Phase 8 · Executive Summary"
+          eyebrow="Executive Summary"
           title="Executive Overview"
           subtitle="Consolidated Lens 1 transaction reporting and Lens 2 identified-customer performance."
         />
-        <LoadingState message="Loading executive overview KPIs from Phase 4 analytical marts..." />
+        <LoadingState message="Loading executive overview KPIs..." />
       </>
     );
   }
@@ -60,7 +60,7 @@ export function OverviewPage() {
     return (
       <>
         <PageHeader
-          eyebrow="Phase 8 · Executive Summary"
+          eyebrow="Executive Summary"
           title="Executive Overview"
           subtitle="Consolidated Lens 1 transaction reporting and Lens 2 identified-customer performance."
         />
@@ -73,7 +73,7 @@ export function OverviewPage() {
     return (
       <>
         <PageHeader
-          eyebrow="Phase 8 · Executive Summary"
+          eyebrow="Executive Summary"
           title="Executive Overview"
           subtitle="Consolidated Lens 1 transaction reporting and Lens 2 identified-customer performance."
         />
@@ -187,7 +187,7 @@ export function OverviewPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Phase 8 · Executive Summary"
+        eyebrow="Executive Summary"
         title="Executive Overview"
         subtitle="Audit-reconciled commercial performance separating Lens 1 all-transaction GMS from Lens 2 identified buyer behavior."
         meta={

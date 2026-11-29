@@ -405,9 +405,9 @@ export function CustomersPage({ search, onSyncSearch, onNavigate }: CustomersPag
   return (
     <>
       <PageHeader
-        eyebrow="Phase 8 · Customer Intelligence & RFM"
+        eyebrow="Customer Intelligence & RFM"
         title="Customers & RFM Segmentation"
-        subtitle="Non-PII Lens 2 buyer intelligence, Phase 5 deterministic RFM segments, spend & cancellation exposure, and individual customer profiles."
+        subtitle="Non-PII Lens 2 buyer intelligence, deterministic RFM segments, spend & cancellation exposure, and individual customer profiles."
         meta={
           rfmQuery.data ? (
             <>
@@ -424,7 +424,7 @@ export function CustomersPage({ search, onSyncSearch, onNavigate }: CustomersPag
       />
 
       {rfmQuery.loading ? (
-        <LoadingState message="Loading Phase 5 RFM segment breakdown..." />
+        <LoadingState message="Loading RFM segment breakdown..." />
       ) : rfmQuery.error ? (
         <ErrorState
           title="Unable to load RFM Segment Summary"
@@ -435,7 +435,7 @@ export function CustomersPage({ search, onSyncSearch, onNavigate }: CustomersPag
         <div className="dl-two-col">
           <ChartCard
             title="RFM Segment Revenue Distribution"
-            subtitle="Total monetary spend across Phase 5 Task 5.4 segments (Lens 2 buyers)"
+            subtitle="Total monetary spend across deterministic RFM segments (Lens 2 buyers)"
             footer="Click any segment button in the table to filter the buyer directory below."
           >
             <SvgBarChart
@@ -451,7 +451,7 @@ export function CustomersPage({ search, onSyncSearch, onNavigate }: CustomersPag
             subtitle={`${formatInteger(rfmQuery.data.segment_count)} behavioral segments · Total ${formatGbp(rfmQuery.data.total_qualifying_spend)}`}
           >
             <DataTable
-              caption="Phase 5 RFM segment summary metrics"
+              caption="RFM segment summary metrics"
               columns={rfmColumns}
               rows={rfmQuery.data.segments}
               getRowKey={(s) => s.rfm_segment}

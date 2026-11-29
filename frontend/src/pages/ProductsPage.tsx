@@ -547,7 +547,7 @@ export function ProductsPage({ search, onSyncSearch }: ProductsPageProps) {
   return (
     <>
       <PageHeader
-        eyebrow="Phase 8 · Product Performance & Cancellations"
+        eyebrow="Product Performance & Cancellations"
         title="Products & Returns Explorer"
         subtitle="Lens 1 SKU commercial sales separated cleanly from unlinked C-cancellation exposure, inventory writeoffs, and operational stock codes."
         meta={
