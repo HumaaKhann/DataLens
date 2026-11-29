@@ -55,7 +55,11 @@ def list_products(
     ] = 0,
     min_gms: Annotated[
         float | None,
-        Query(ge=0.0, description="Minimum gross merchandise sales (GBP)."),
+        Query(
+            ge=0.0,
+            allow_inf_nan=False,
+            description="Minimum gross merchandise sales (GBP).",
+        ),
     ] = None,
     negative_net_only: Annotated[
         bool,
@@ -109,7 +113,11 @@ def get_product_returns_summary(
     ] = 20,
     min_gms: Annotated[
         float,
-        Query(ge=0.0, description="Volume-filter GMS threshold (GBP)."),
+        Query(
+            ge=0.0,
+            allow_inf_nan=False,
+            description="Volume-filter GMS threshold (GBP).",
+        ),
     ] = 1000.0,
     include_partial_monthly: Annotated[
         bool,

@@ -58,11 +58,19 @@ def list_customers(
     ] = None,
     min_spend: Annotated[
         float | None,
-        Query(ge=0.0, description="Inclusive minimum Lens 2 qualifying spend (GBP)."),
+        Query(
+            ge=0.0,
+            allow_inf_nan=False,
+            description="Inclusive minimum Lens 2 qualifying spend (GBP).",
+        ),
     ] = None,
     max_spend: Annotated[
         float | None,
-        Query(ge=0.0, description="Inclusive maximum Lens 2 qualifying spend (GBP)."),
+        Query(
+            ge=0.0,
+            allow_inf_nan=False,
+            description="Inclusive maximum Lens 2 qualifying spend (GBP).",
+        ),
     ] = None,
     sort_by: Annotated[
         Literal[
