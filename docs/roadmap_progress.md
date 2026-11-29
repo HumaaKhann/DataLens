@@ -1,7 +1,7 @@
 # DataLens — Project Roadmap & Progress Record
 
 - **Last updated:** 2026-11-29
-- **Current Stage:** Phase 7 Complete — Tasks `7.1–7.8` Verified Complete (Ready for Phase 8 Frontend Workbench)
+- **Current Stage:** Phase 8 Batch 1 Implemented (Tasks `8.1–8.5` Pending Independent Acceptance; Tasks `8.6–8.9` Pending)
 
 > [!NOTE]
 > No standalone 80-task master checklist file was present in the repository at project initialization. This file preserves the Phase 0–2+ task numbering and records verified completion status strictly from executed checks.
@@ -121,3 +121,16 @@
 | **7.6** | Implement product and return endpoints | **Verified Complete** | Exposed `/api/v1/products` (merchandise/operational split, search, transaction date bounds, negative-net toggle, `is_inventory_writeoff` counts), `/api/v1/products/{stock_code}` (case-insensitive lookup, monthly series, unlinked C-cancellation disclaimer), and `/api/v1/products/returns/summary` reusing Phase 5 `compute_product_performance_and_cancellation()`. |
 | **7.7** | Implement validated segment-builder endpoints | **Verified Complete** | Exposed `/api/v1/segments/schema` (`19` allowlisted fields across number/string/date/boolean, operators, max `15` filters, max `50` `in`-items) and `POST /api/v1/segments/query` (server-side `_SEGMENT_FIELD_SQL` mapping, bound `?` parameters, NULL-safe `active_span_days`, aggregate KPI summary, top countries, and paginated matching customers). |
 | **7.8** | Add pagination, error handling, API tests & generated TS contracts | **Verified Complete** | Standardized `PaginationMeta` across list/segment endpoints, sanitized `503`/`500` HTTP error envelopes (no raw SQL, file paths, or stack traces), built deterministic OpenAPI -> TS generator [`backend/app/codegen.py`](../backend/app/codegen.py) -> [`frontend/src/types/api.ts`](../frontend/src/types/api.ts), verified via [`tests/test_phase7_api_batch2.py`](../tests/test_phase7_api_batch2.py), `tsc -b --noEmit`, `eslint .`, and documented in [`docs/architecture/phase7_batch2_api.md`](./architecture/phase7_batch2_api.md). |
+
+---
+
+## Phase 8 — Frontend Workbench & Analytical UI (**IN PROGRESS — Batch 1 Tasks `8.1–8.5` Implemented, Pending Independent Acceptance**)
+
+| Task | Description | Status | Verified Evidence |
+| :--- | :--- | :--- | :--- |
+| **8.1** | Establish application architecture and design system | **Implemented (Pending Acceptance)** | Structured [`frontend/src/`](../frontend/src/) (`config/`, `styles/`, `types/`, `utils/`, `services/`, `hooks/`, `layouts/`, `components/`, `pages/`), Slate Ledger CSS tokens ([`tokens.css`](../frontend/src/styles/tokens.css), [`global.css`](../frontend/src/styles/global.css)), centralized `VITE_API_BASE_URL` config, typed [`apiClient.ts`](../frontend/src/services/apiClient.ts), stale-safe & abort-safe `useApiQuery`, and accessible UI/SVG chart primitives without extra runtime dependencies. |
+| **8.2** | Build shared layout, navigation and responsive shell | **Implemented (Pending Acceptance)** | Implemented responsive [`AppShell.tsx`](../frontend/src/layouts/AppShell.tsx) with desktop sidebar, mobile/tablet drawer (`inert`, `aria-hidden`, `visibility: hidden`, focus management, `Escape` restore-to-trigger, `prefers-reduced-motion`), `aria-current="page"` links, skip link, Lens 1/2 summary, and live `/health` status pill. |
+| **8.3** | Build executive overview | **Implemented (Pending Acceptance)** | Implemented [`OverviewPage.tsx`](../frontend/src/pages/OverviewPage.tsx) connected to `GET /api/v1/overview` with Lens 1/2 KPIs, revenue bridge SVG bar chart, attribution split bars, partial final day notice, and full ledger reconciliation table. |
+| **8.4** | Build revenue and seasonality explorer | **Implemented (Pending Acceptance)** | Implemented [`RevenuePage.tsx`](../frontend/src/pages/RevenuePage.tsx) connected to `GET /api/v1/revenue/timeseries` and `/seasonality` with granularity/date/partial/trading-day filters, explicit invalid-range state blocking stale/empty views, additive period totals, multi-series trend chart, weekday open-day chart, and YoY summary. |
+| **8.5** | Build cohort retention explorer | **Implemented (Pending Acceptance)** | Implemented [`CohortsPage.tsx`](../frontend/src/pages/CohortsPage.tsx) connected to `GET /api/v1/cohorts/retention`, `/monthly-retention`, and `/{cohort_year_month}` with explicit invalid-range state isolating dependent cohort drilldown, interactive `CohortHeatmap`, weighted horizon decay curve, left-censoring/truncation notices, and verified via Vite build, TypeScript, ESLint, Prettier, live FastAPI probe, and [`frontend/tests/batch1.test.mjs`](../frontend/tests/batch1.test.mjs). |
+| **8.6–8.9** | Customers/RFM, Products/Returns, Segment Builder & Polish | **Pending** | Reserved for Phase 8 Batch 2. |
