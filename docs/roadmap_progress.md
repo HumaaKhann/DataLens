@@ -1,7 +1,7 @@
 # DataLens — Project Roadmap & Progress Record
 
 - **Last updated:** 2026-11-29
-- **Current Stage:** Phase 7 Batch 1 Complete — Tasks `7.1–7.4` Verified Complete (Ready for Phase 7 Batch 2 Tasks `7.5–7.8`)
+- **Current Stage:** Phase 7 Complete — Tasks `7.1–7.8` Verified Complete (Ready for Phase 8 Frontend Workbench)
 
 > [!NOTE]
 > No standalone 80-task master checklist file was present in the repository at project initialization. This file preserves the Phase 0–2+ task numbering and records verified completion status strictly from executed checks.
@@ -109,12 +109,15 @@
 
 ---
 
-## Phase 7 — Backend API & Analytical Application Serving (**IN PROGRESS — Batch 1 Tasks `7.1–7.4` Complete**)
+## Phase 7 — Backend API & Analytical Application Serving (**COMPLETE — Tasks `7.1–7.8`**)
 
 | Task | Description | Status | Verified Evidence |
 | :--- | :--- | :--- | :--- |
-| **7.1** | Establish FastAPI backend architecture and configuration | **Verified Complete** | Extended [`backend/core/config.py`](../backend/core/config.py) (`api_prefix`, `cors_origins`, `default_max_query_rows`), structured [`backend/app/schemas/`](../backend/app/schemas/) Pydantic v2 envelopes, and wired CORS + typed exception handlers (`404`, `422`, `503`) in [`backend/app/main.py`](../backend/app/main.py) while preserving `/health`. |
+| **7.1** | Establish FastAPI backend architecture and configuration | **Verified Complete** | Extended [`backend/core/config.py`](../backend/core/config.py) (`api_prefix`, `cors_origins`, `default_max_query_rows`), structured [`backend/app/schemas/`](../backend/app/schemas/) Pydantic v2 envelopes, and wired CORS + typed exception handlers (`404`, `422`, `503`, `500`) in [`backend/app/main.py`](../backend/app/main.py) while preserving `/health`. |
 | **7.2** | Implement reusable DB connection and repository layer | **Verified Complete** | Added read-only `readonly_duckdb_connection()` in [`backend/core/db.py`](../backend/core/db.py), per-request FastAPI dependencies in [`backend/app/dependencies.py`](../backend/app/dependencies.py), and parameterized read-only [`AnalyticsRepository`](../backend/app/repositories/analytics_repo.py) verifying `marts.mart_refresh_runs` readiness and catching all DuckDB errors cleanly. |
 | **7.3** | Implement overview and revenue API endpoints | **Verified Complete** | Exposed `/api/v1/overview`, `/api/v1/revenue/timeseries` (`monthly`/`daily`, date range, `include_partial`, `active_trading_days_only`, additive period totals), and `/api/v1/revenue/seasonality` directly over Phase 4/5 marts (`£19,699,566.127` GMS, `24` full months, `604` trading days). |
 | **7.4** | Implement cohort and retention API endpoints | **Verified Complete** | Exposed `/api/v1/cohorts/retention` (`include_partial`, `exclude_left_censored_2009_12`, `cohort_start..cohort_end`, `max_period_index`, weighted horizons), `/api/v1/cohorts/monthly-retention`, and `/api/v1/cohorts/{cohort_year_month}` (`404` when absent); verified via [`tests/test_phase7_api_batch1.py`](../tests/test_phase7_api_batch1.py), full `pytest`, Ruff checks, and [`docs/architecture/phase7_batch1_api.md`](./architecture/phase7_batch1_api.md). |
-| **7.5–7.8** | Remaining API & frontend workbench endpoints | **Pending** | Reserved for Phase 7 Batch 2. |
+| **7.5** | Implement customer and RFM endpoints | **Verified Complete** | Exposed `/api/v1/customers` (non-PII filtering/sorting across Lens 2 vs all identified accounts), `/api/v1/customers/{customer_id}` (lifetime metrics + optional RFM info, nullable `active_span_days`), and `/api/v1/rfm/summary` directly from Phase 4/5 marts via [`backend/app/repositories/customers_repo.py`](../backend/app/repositories/customers_repo.py) and [`customers.py`](../backend/app/routers/customers.py) / [`rfm.py`](../backend/app/routers/rfm.py). |
+| **7.6** | Implement product and return endpoints | **Verified Complete** | Exposed `/api/v1/products` (merchandise/operational split, search, transaction date bounds, negative-net toggle, `is_inventory_writeoff` counts), `/api/v1/products/{stock_code}` (case-insensitive lookup, monthly series, unlinked C-cancellation disclaimer), and `/api/v1/products/returns/summary` reusing Phase 5 `compute_product_performance_and_cancellation()`. |
+| **7.7** | Implement validated segment-builder endpoints | **Verified Complete** | Exposed `/api/v1/segments/schema` (`19` allowlisted fields across number/string/date/boolean, operators, max `15` filters, max `50` `in`-items) and `POST /api/v1/segments/query` (server-side `_SEGMENT_FIELD_SQL` mapping, bound `?` parameters, NULL-safe `active_span_days`, aggregate KPI summary, top countries, and paginated matching customers). |
+| **7.8** | Add pagination, error handling, API tests & generated TS contracts | **Verified Complete** | Standardized `PaginationMeta` across list/segment endpoints, sanitized `503`/`500` HTTP error envelopes (no raw SQL, file paths, or stack traces), built deterministic OpenAPI -> TS generator [`backend/app/codegen.py`](../backend/app/codegen.py) -> [`frontend/src/types/api.ts`](../frontend/src/types/api.ts), verified via [`tests/test_phase7_api_batch2.py`](../tests/test_phase7_api_batch2.py), `tsc -b --noEmit`, `eslint .`, and documented in [`docs/architecture/phase7_batch2_api.md`](./architecture/phase7_batch2_api.md). |

@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 import duckdb
 
+from backend.app.repositories.customers_repo import CustomerRepositoryMixin
+from backend.app.repositories.products_repo import ProductRepositoryMixin
+from backend.app.repositories.segments_repo import SegmentRepositoryMixin
 from backend.app.schemas.cohorts import (
     CohortDetailResponse,
     CohortHorizonSummaryItem,
@@ -17,6 +21,7 @@ from backend.app.schemas.cohorts import (
     MonthlyRetentionPoint,
     MonthlyRetentionResponse,
 )
+from backend.app.schemas.common import MAX_PAGE_SIZE, PaginationMeta
 from backend.app.schemas.overview import OverviewResponse
 from backend.app.schemas.revenue import (
     RevenueSeasonalityResponse,
@@ -74,11 +79,37 @@ def _ratio(num: Decimal, den: Decimal, quantum: str) -> float | None:
     return float((num / den).quantize(Decimal(quantum), rounding=ROUND_HALF_UP))
 
 
-class AnalyticsRepository:
+class AnalyticsRepository(
+    CustomerRepositoryMixin,
+    ProductRepositoryMixin,
+    SegmentRepositoryMixin,
+):
     """Read-only parameterized repository querying DataLens DuckDB analytical marts."""
 
     def __init__(self, conn: duckdb.DuckDBPyConnection) -> None:
         self._conn = conn
+
+    @staticmethod
+    def _normalize_pagination(*, page: int, page_size: int, max_rows: int) -> tuple[int, int, int]:
+        if page < 1:
+            raise InvalidQueryRangeError("page must be >= 1.")
+        effective_cap = min(MAX_PAGE_SIZE, max(1, int(max_rows)))
+        if page_size < 1 or page_size > effective_cap:
+            raise InvalidQueryRangeError(f"page_size must be between 1 and {effective_cap}.")
+        offset = (int(page) - 1) * int(page_size)
+        return int(page), int(page_size), offset
+
+    @staticmethod
+    def _build_pagination_meta(*, page: int, page_size: int, total_items: int) -> PaginationMeta:
+        total_pages = math.ceil(total_items / page_size) if total_items > 0 else 0
+        return PaginationMeta(
+            page=page,
+            page_size=page_size,
+            total_items=total_items,
+            total_pages=total_pages,
+            has_next=(page < total_pages),
+            has_previous=(page > 1 and total_pages > 0),
+        )
 
     def _qualify(self, table_name: str) -> str:
         try:

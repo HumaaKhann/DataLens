@@ -92,3 +92,4 @@ Every custom domain error returns `ErrorResponse`: `{ "detail": "<message>", "er
 ## 4. Verification Summary
 
 - Verified via [`tests/test_phase7_api_batch1.py`](../../tests/test_phase7_api_batch1.py) covering custom configuration/CORS, bit-for-bit DuckDB mart immutability, all overview/revenue/cohort/retention response parity checks, `200` empty date slices, `404` missing cohort/summary handling, `422` input validation, `503` missing/uninitialized/broken DuckDB handling, and SQL-injection resistance.
+- For Batch 2 endpoints (`customers`, `rfm`, `products`, `segments`), shared pagination, sanitized 5xx errors, and generated TypeScript contracts, see [`phase7_batch2_api.md`](./phase7_batch2_api.md).
