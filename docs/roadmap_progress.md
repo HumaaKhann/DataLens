@@ -1,7 +1,7 @@
 # DataLens — Project Roadmap & Progress Record
 
 - **Last updated:** 2026-11-29
-- **Current Stage:** Phase 4, Batch 1 Complete (Tasks `4.1–4.5` Verified Complete; Tasks `4.6–4.9` Pending in Batch 2)
+- **Current Stage:** Phase 4 Complete — Tasks `4.1–4.9` Verified Complete (Ready for Phase 5 ML Modeling & Phase 6 FastAPI Serving)
 
 > [!NOTE]
 > No standalone 80-task master checklist file was present in the repository at project initialization. This file preserves the Phase 0–2+ task numbering and records verified completion status strictly from executed checks.
@@ -64,7 +64,7 @@
 
 ---
 
-## Phase 4 — Metric Definitions and SQL Analytical Marts (**IN PROGRESS — Batch 1 Tasks 4.1–4.5 Complete**)
+## Phase 4 — Metric Definitions and SQL Analytical Marts (**COMPLETE — Tasks 4.1–4.9**)
 
 | Task | Description | Status | Verified Evidence |
 | :--- | :--- | :--- | :--- |
@@ -73,4 +73,7 @@
 | **4.3** | Define AOV and repeat-purchase metrics | **Verified Complete** | Explicit gross merchandise numerators & distinct invoice denominators: Lens 1 AOV `£498.5213`, Lens 2 qualifying AOV `£467.9356`; repeat buyers pinned at order grain (`4,234 / 5,852 = 72.3513%`, `repeat_order_share = 84.0083%`) alongside timestamp (`4,232`) and distinct-day (`4,179`) sensitivity columns. |
 | **4.4** | Define active customer and retention metrics | **Verified Complete** | Defined period active (`new + returning == active`), consecutive MoM retention (`mom_retention_rate`), rolling `90`-day trailing active (`2,885` at `2011-12-09`), and dense acquisition cohort retention (`325` `(cohort_month, period_month)` cells across `25` cohorts, `5,852` `M0` buyers) with `is_partial_period = TRUE` flagging the `2011-12-09` truncation. |
 | **4.5** | Create version-controlled SQL analytical marts | **Verified Complete — Production Validated** | Created modular SQL scripts `01_mart_commercial_daily.sql`–`05_mart_executive_kpi_summary.sql` under [`sql/marts/`](../sql/marts/) and atomic runner [`backend/pipeline/marts.py`](../backend/pipeline/marts.py). Verified via [`tests/test_marts_batch1.py`](../tests/test_marts_batch1.py) (`5 passed`), complete `pytest` suite (`112 passed`), Ruff lint & format checks (`29` files formatted), and production build `marts_b1_20261128T192057Z_f9571579` (`0.713s`; `739` daily, `25` monthly, `5,942` customer, `325` cohort, `1` summary row; customer net revenue `£16,410,619.7470`, cohort `M0`/dense grid invariants, and all `14` `staging`/`cleaning`/`core` source tables bit-for-bit unchanged). |
-| **4.6–4.9** | Final metric dictionary and remaining domain/analytical marts | **Pending (Batch 2)** | Intentionally deferred to Batch 2. |
+| **4.6** | Build Metric Dictionary | **Verified Complete** | Published authoritative [`docs/methodology/phase4_metric_dictionary.md`](./methodology/phase4_metric_dictionary.md) documenting every KPI & column across all `5` analytical marts (`44 + 45 + 33 + 14 + 44` columns), with exact formulas, numerators/denominators, grains, source columns, inclusions/exclusions, Lens `1` vs `2` attribution, NULL/zero-denominator rules, date boundaries, cancellation treatment, limitations, and production examples. |
+| **4.7** | Independent SQL Validation | **Verified Complete — Production Validated** | Implemented [`backend/pipeline/validation.py`](../backend/pipeline/validation.py) computing KPIs directly from upstream `cleaning.row_dispositions` (`NOT is_overlap_duplicate`, independent of `core` flags/dims, using SQL `INTERSECT` for MoM retention and `FULL OUTER JOIN` row checks across daily, monthly, customer, and cohort marts). Production validation passed **`36/36`** checks with `0` discrepancies (`raw_invoices=53,628`, `commercial_orders=39,516`, `qualifying_orders=36,594`, `unidentified_orders=2,922`). |
+| **4.8** | Performance Measurement and Optimization | **Verified Complete** | Measured production DuckDB builds (`5` warm runs each) + `EXPLAIN ANALYZE`: daily `136.2 ms` (`0.0933 s`), monthly `149.9 ms` (`0.155 s`), customer `194.8 ms` (`0.0781 s`), cohort `47.0 ms` (`0.0544 s`), summary `81.9 ms` (`0.0806 s`), validation `23.5 ms`, full atomic 5-mart refresh `0.713 s`, and materialized mart serving reads `0.72–2.69 ms` (`~50x–190x` faster than cold core scans). Columnar vectorized plans show `0` `NESTED_LOOP_JOIN`s; no unnecessary SQL complexity added. |
+| **4.9** | Metric Definition and Edge-Case Testing | **Verified Complete** | Extended test suite with [`tests/test_metric_validation_and_edge_cases.py`](../tests/test_metric_validation_and_edge_cases.py) (`4` tests covering empty schemas, zero qualifying purchases, zero denominators, cancel-only customers, operational-only invoices, bad debt, test records, sub-penny `PADS`, and active tamper detection across all `5` marts). Targeted Batch 1+2 tests (`9 passed in 7.05s`), full suite (`116 passed in 18.41s`), Ruff lint, and formatting (`31 files already formatted`) all passed. |
