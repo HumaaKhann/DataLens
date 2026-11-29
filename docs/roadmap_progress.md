@@ -1,7 +1,7 @@
 # DataLens — Project Roadmap & Progress Record
 
 - **Last updated:** 2026-11-29
-- **Current Stage:** Phase 6 Batch 1 Complete — Tasks `6.1–6.3` Verified Complete (Ready for Phase 6 Batch 2 Predictive Modeling `6.4–6.7`)
+- **Current Stage:** Phase 6 Complete — Tasks `6.1–6.7` Verified Complete (Ready for Phase 7 Application & API Serving)
 
 > [!NOTE]
 > No standalone 80-task master checklist file was present in the repository at project initialization. This file preserves the Phase 0–2+ task numbering and records verified completion status strictly from executed checks.
@@ -95,11 +95,14 @@
 
 ---
 
-## Phase 6 — Predictive Modeling Readiness & ML Pipeline (**IN PROGRESS — Batch 1 Tasks `6.1–6.3` Complete**)
+## Phase 6 — Predictive Modeling Readiness & ML Pipeline (**COMPLETE — Tasks `6.1–6.7`**)
 
 | Task | Description | Status | Verified Evidence |
 | :--- | :--- | :--- | :--- |
 | **6.1** | Define the 90-day purchase-inactivity target | **Verified Complete** | Implemented `target_inactive_90d` in [`backend/pipeline/features.py`](../backend/pipeline/features.py) (`1` iff zero Lens 2 qualifying orders in complete `(as_of_date, as_of_date + 90d]`, excluding `NULL` guest IDs, `C*` cancellations, operational codes, zero-price rows, and accounts with `0` prior qualifying orders `<= as_of_date`; rejecting partial-day `2011-12-09 12:50:00` via fail-closed `IncompleteOutcomeWindowError`; distinguishing 90-day dormancy from permanent churn). |
 | **6.2** | Design time-aware training and validation windows | **Verified Complete** | Constructed `4` non-overlapping `91`-day stepped snapshots (`T1_2010-12-10` train `4,287` / `69.40%` inactive; `T2_2011-03-11` train `4,581` / `64.85%`; `T3_2011-06-10` validation `4,951` / `67.97%`; `T4_2011-09-09` holdout_test `5,256` / `56.49%`; `19,075` panel rows across `5,256` unique / `4,951` repeated customers, `max_adjacent_outcome_overlap_days = 0`, `cross_split_leakage_free = True`). |
 | **6.3** | Engineer point-in-time customer features | **Verified Complete** | Implemented `37` zero-leakage point-in-time features in [`backend/pipeline/features.py`](../backend/pipeline/features.py) computed strictly from `core.fact_invoice_lines` (`calendar_date <= as_of_date`), documented in [`docs/methodology/phase6_batch1_features.md`](./methodology/phase6_batch1_features.md), and verified via [`tests/test_phase6_features_batch1.py`](../tests/test_phase6_features_batch1.py) (`8 passed`, proving exact boundaries and bit-for-bit invariance against post-cutoff mutations) plus read-only `22`-table DuckDB preservation. |
-| **6.4–6.7** | Model training, temporal evaluation, interpretability & risk scoring | **Pending** | Reserved for Phase 6 Batch 2. |
+| **6.4** | Build and evaluate baseline models | **Verified Complete** | Implemented training-only (`T1+T2`) `baseline_prevalence` (`0.670501`) and `baseline_recency` (`log1p(recency_days)`, coef `+0.5500`, cutoff `prob >= 0.69` / `>= 64.32d`, `T3 PR-AUC = 0.8721`, `T4 PR-AUC = 0.7984`) in [`backend/pipeline/modeling.py`](../backend/pipeline/modeling.py). |
+| **6.5** | Train and compare justified models | **Verified Complete** | Compared regularized `logreg_l2` (`C=0.01`, median+missing-indicator+signed `log1p`, `T3 PR-AUC = 0.8945`) against `hist_gbdt` (`max_leaf_nodes=15`, `T3 PR-AUC = 0.8941`) strictly on `T3` with `T4` isolated; parsimoniously selected `logreg_l2` because tree PR-AUC lagged `-0.0005` (`< +0.0050` threshold) and paired `T4` CIs crossed `0`. |
+| **6.6** | Evaluate metrics, calibration & clustered uncertainty | **Verified Complete** | Evaluated `PR-AUC`, `ROC-AUC`, `Brier`, `LogLoss`, `10`-bin `ECE`, top-`10/20/30%` lift, confusion stats, `=1` vs `>=2` prior-order subgroups, and customer-clustered bootstrap `95%` CIs (`B=1,000`, `seed=20261129`). Documented `T4` holdout (`PR-AUC=0.8103`, `ROC-AUC=0.7969`, `Brier=0.1994`, repeat-buyer `Lift@10%=1.772x`), `Δlogreg-recency` paired CIs, and `+13.0 pp` Q4 calibration shift (`ECE 0.1303` vs `T3 0.0229`). |
+| **6.7** | Produce reproducible metadata, predictions & explanations | **Verified Complete** | Generated reproducible metadata (`data/processed/phase6/model_metadata.json`) and `10,207` scored observations (`data/processed/phase6/customer_predictions.csv`) with exact additive per-customer log-odds attributions + explicit non-causal/non-churn disclaimers; verified via [`tests/test_phase6_modeling_batch2.py`](../tests/test_phase6_modeling_batch2.py) (`7 passed`), [`docs/methodology/phase6_batch2_modeling.md`](./methodology/phase6_batch2_modeling.md), and CLI reproducibility. |
