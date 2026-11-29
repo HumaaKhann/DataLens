@@ -1,7 +1,7 @@
 # DataLens — Project Roadmap & Progress Record
 
 - **Last updated:** 2026-11-29
-- **Current Stage:** Phase 6 Complete — Tasks `6.1–6.7` Verified Complete (Ready for Phase 7 Application & API Serving)
+- **Current Stage:** Phase 7 Batch 1 Complete — Tasks `7.1–7.4` Verified Complete (Ready for Phase 7 Batch 2 Tasks `7.5–7.8`)
 
 > [!NOTE]
 > No standalone 80-task master checklist file was present in the repository at project initialization. This file preserves the Phase 0–2+ task numbering and records verified completion status strictly from executed checks.
@@ -106,3 +106,15 @@
 | **6.5** | Train and compare justified models | **Verified Complete** | Compared regularized `logreg_l2` (`C=0.01`, median+missing-indicator+signed `log1p`, `T3 PR-AUC = 0.8945`) against `hist_gbdt` (`max_leaf_nodes=15`, `T3 PR-AUC = 0.8941`) strictly on `T3` with `T4` isolated; parsimoniously selected `logreg_l2` because tree PR-AUC lagged `-0.0005` (`< +0.0050` threshold) and paired `T4` CIs crossed `0`. |
 | **6.6** | Evaluate metrics, calibration & clustered uncertainty | **Verified Complete** | Evaluated `PR-AUC`, `ROC-AUC`, `Brier`, `LogLoss`, `10`-bin `ECE`, top-`10/20/30%` lift, confusion stats, `=1` vs `>=2` prior-order subgroups, and customer-clustered bootstrap `95%` CIs (`B=1,000`, `seed=20261129`). Documented `T4` holdout (`PR-AUC=0.8103`, `ROC-AUC=0.7969`, `Brier=0.1994`, repeat-buyer `Lift@10%=1.772x`), `Δlogreg-recency` paired CIs, and `+13.0 pp` Q4 calibration shift (`ECE 0.1303` vs `T3 0.0229`). |
 | **6.7** | Produce reproducible metadata, predictions & explanations | **Verified Complete** | Generated reproducible metadata (`data/processed/phase6/model_metadata.json`) and `10,207` scored observations (`data/processed/phase6/customer_predictions.csv`) with exact additive per-customer log-odds attributions + explicit non-causal/non-churn disclaimers; verified via [`tests/test_phase6_modeling_batch2.py`](../tests/test_phase6_modeling_batch2.py) (`7 passed`), [`docs/methodology/phase6_batch2_modeling.md`](./methodology/phase6_batch2_modeling.md), and CLI reproducibility. |
+
+---
+
+## Phase 7 — Backend API & Analytical Application Serving (**IN PROGRESS — Batch 1 Tasks `7.1–7.4` Complete**)
+
+| Task | Description | Status | Verified Evidence |
+| :--- | :--- | :--- | :--- |
+| **7.1** | Establish FastAPI backend architecture and configuration | **Verified Complete** | Extended [`backend/core/config.py`](../backend/core/config.py) (`api_prefix`, `cors_origins`, `default_max_query_rows`), structured [`backend/app/schemas/`](../backend/app/schemas/) Pydantic v2 envelopes, and wired CORS + typed exception handlers (`404`, `422`, `503`) in [`backend/app/main.py`](../backend/app/main.py) while preserving `/health`. |
+| **7.2** | Implement reusable DB connection and repository layer | **Verified Complete** | Added read-only `readonly_duckdb_connection()` in [`backend/core/db.py`](../backend/core/db.py), per-request FastAPI dependencies in [`backend/app/dependencies.py`](../backend/app/dependencies.py), and parameterized read-only [`AnalyticsRepository`](../backend/app/repositories/analytics_repo.py) verifying `marts.mart_refresh_runs` readiness and catching all DuckDB errors cleanly. |
+| **7.3** | Implement overview and revenue API endpoints | **Verified Complete** | Exposed `/api/v1/overview`, `/api/v1/revenue/timeseries` (`monthly`/`daily`, date range, `include_partial`, `active_trading_days_only`, additive period totals), and `/api/v1/revenue/seasonality` directly over Phase 4/5 marts (`£19,699,566.127` GMS, `24` full months, `604` trading days). |
+| **7.4** | Implement cohort and retention API endpoints | **Verified Complete** | Exposed `/api/v1/cohorts/retention` (`include_partial`, `exclude_left_censored_2009_12`, `cohort_start..cohort_end`, `max_period_index`, weighted horizons), `/api/v1/cohorts/monthly-retention`, and `/api/v1/cohorts/{cohort_year_month}` (`404` when absent); verified via [`tests/test_phase7_api_batch1.py`](../tests/test_phase7_api_batch1.py), full `pytest`, Ruff checks, and [`docs/architecture/phase7_batch1_api.md`](./architecture/phase7_batch1_api.md). |
+| **7.5–7.8** | Remaining API & frontend workbench endpoints | **Pending** | Reserved for Phase 7 Batch 2. |

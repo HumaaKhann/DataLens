@@ -1,9 +1,26 @@
 """FastAPI application factory and ASGI entry point for DataLens."""
 
-from fastapi import FastAPI
+from __future__ import annotations
 
-from backend.app.routers import health
+from fastapi import FastAPI, Request, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from backend.app.repositories import (
+    InvalidQueryRangeError,
+    MartDataNotReadyError,
+    RepositoryError,
+    ResourceNotFoundError,
+)
+from backend.app.routers import cohorts, health, overview, revenue
+from backend.app.schemas import ErrorResponse
 from backend.core.config import Settings, get_settings
+from backend.core.db import DatabaseUnavailableError
+
+
+def _error_response(status_code: int, error_code: str, detail: str) -> JSONResponse:
+    payload = ErrorResponse(detail=detail, error_code=error_code, status_code=status_code)
+    return JSONResponse(status_code=status_code, content=payload.model_dump())
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -17,7 +34,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings is not None:
         application.dependency_overrides[get_settings] = lambda: settings
 
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "OPTIONS"],
+        allow_headers=["*"],
+    )
+
+    @application.exception_handler(DatabaseUnavailableError)
+    async def handle_db_unavailable(
+        _request: Request, exc: DatabaseUnavailableError
+    ) -> JSONResponse:
+        return _error_response(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "database_unavailable", str(exc)
+        )
+
+    @application.exception_handler(MartDataNotReadyError)
+    async def handle_marts_not_ready(_request: Request, exc: MartDataNotReadyError) -> JSONResponse:
+        return _error_response(status.HTTP_503_SERVICE_UNAVAILABLE, "marts_not_ready", str(exc))
+
+    @application.exception_handler(ResourceNotFoundError)
+    async def handle_not_found(_request: Request, exc: ResourceNotFoundError) -> JSONResponse:
+        return _error_response(status.HTTP_404_NOT_FOUND, "resource_not_found", str(exc))
+
+    @application.exception_handler(InvalidQueryRangeError)
+    async def handle_invalid_range(_request: Request, exc: InvalidQueryRangeError) -> JSONResponse:
+        return _error_response(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid_query_range", str(exc)
+        )
+
+    @application.exception_handler(RepositoryError)
+    async def handle_repo_error(_request: Request, exc: RepositoryError) -> JSONResponse:
+        return _error_response(status.HTTP_500_INTERNAL_SERVER_ERROR, "repository_error", str(exc))
+
     application.include_router(health.router)
+    api_prefix = cfg.api_prefix.rstrip("/")
+    application.include_router(overview.router, prefix=api_prefix)
+    application.include_router(revenue.router, prefix=api_prefix)
+    application.include_router(cohorts.router, prefix=api_prefix)
     return application
 
 
