@@ -1,7 +1,7 @@
 # DataLens — Project Roadmap & Progress Record
 
 - **Last updated:** 2026-11-29
-- **Current Stage:** Phase 8 Batch 1 Implemented (Tasks `8.1–8.5` Pending Independent Acceptance; Tasks `8.6–8.9` Pending)
+- **Current Stage:** Phase 8 Tasks `8.1–8.9` Implemented (Pending Independent Acceptance)
 
 > [!NOTE]
 > No standalone 80-task master checklist file was present in the repository at project initialization. This file preserves the Phase 0–2+ task numbering and records verified completion status strictly from executed checks.
@@ -124,7 +124,7 @@
 
 ---
 
-## Phase 8 — Frontend Workbench & Analytical UI (**IN PROGRESS — Batch 1 Tasks `8.1–8.5` Implemented, Pending Independent Acceptance**)
+## Phase 8 — Frontend Workbench & Analytical UI (**IN PROGRESS — Tasks `8.1–8.9` Implemented, Pending Independent Acceptance**)
 
 | Task | Description | Status | Verified Evidence |
 | :--- | :--- | :--- | :--- |
@@ -133,4 +133,7 @@
 | **8.3** | Build executive overview | **Implemented (Pending Acceptance)** | Implemented [`OverviewPage.tsx`](../frontend/src/pages/OverviewPage.tsx) connected to `GET /api/v1/overview` with Lens 1/2 KPIs, revenue bridge SVG bar chart, attribution split bars, partial final day notice, and full ledger reconciliation table. |
 | **8.4** | Build revenue and seasonality explorer | **Implemented (Pending Acceptance)** | Implemented [`RevenuePage.tsx`](../frontend/src/pages/RevenuePage.tsx) connected to `GET /api/v1/revenue/timeseries` and `/seasonality` with granularity/date/partial/trading-day filters, explicit invalid-range state blocking stale/empty views, additive period totals, multi-series trend chart, weekday open-day chart, and YoY summary. |
 | **8.5** | Build cohort retention explorer | **Implemented (Pending Acceptance)** | Implemented [`CohortsPage.tsx`](../frontend/src/pages/CohortsPage.tsx) connected to `GET /api/v1/cohorts/retention`, `/monthly-retention`, and `/{cohort_year_month}` with explicit invalid-range state isolating dependent cohort drilldown, interactive `CohortHeatmap`, weighted horizon decay curve, left-censoring/truncation notices, and verified via Vite build, TypeScript, ESLint, Prettier, live FastAPI probe, and [`frontend/tests/batch1.test.mjs`](../frontend/tests/batch1.test.mjs). |
-| **8.6–8.9** | Customers/RFM, Products/Returns, Segment Builder & Polish | **Pending** | Reserved for Phase 8 Batch 2. |
+| **8.6** | Build customer intelligence and customer detail views | **Implemented (Pending Acceptance)** | Implemented [`CustomersPage.tsx`](../frontend/src/pages/CustomersPage.tsx) connected to `GET /api/v1/rfm/summary`, `/api/v1/customers`, and `/api/v1/customers/{customer_id}` with RFM spend chart, segment filter pills, numeric spend-range validation, direct Customer ID lookup, non-PII buyer directory + pagination, nullable `active_span_days` handling, and cohort cross-links. |
+| **8.7** | Build product performance and return explorer | **Implemented (Pending Acceptance)** | Implemented [`ProductsPage.tsx`](../frontend/src/pages/ProductsPage.tsx) connected to `GET /api/v1/products/returns/summary`, `/api/v1/products`, and `/api/v1/products/{stock_code}` with merchandise vs C-cancellation separation, unlinked credit-note caveats, category reconciliation, monthly exposure chart, ranked SKU spotlights, wildcard-safe search, date-range guards, and SKU monthly drilldown. |
+| **8.8** | Build segment builder and retention watchlist | **Implemented (Pending Acceptance)** | Implemented [`SegmentsPage.tsx`](../frontend/src/pages/SegmentsPage.tsx) connected to `GET /api/v1/segments/schema`, `POST /api/v1/segments/query`, and `GET /api/v1/rfm/summary` with allowlisted AND/OR rule validation (`19` fields, `15`-rule / `50`-item caps), top-country chart, trailing-90d inactivity & cancellation watchlist presets, per-segment dormancy metrics, and customer detail cross-links. |
+| **8.9** | Integrate filters, charts, URL state and all API loading/error/empty states | **Implemented (Pending Acceptance)** | Implemented [`urlState.ts`](../frontend/src/utils/urlState.ts), [`PaginationBar.tsx`](../frontend/src/components/ui/PaginationBar.tsx), and upgraded [`useAppRoute.ts`](../frontend/src/hooks/useAppRoute.ts) unifying query-param persistence, `popstate` Back/Forward restoration, invalid-filter isolation, and abort-safe API states across all 6 workbench views; documented in [`docs/architecture/phase8_batch2_frontend.md`](./architecture/phase8_batch2_frontend.md) and tested in [`frontend/tests/batch2.test.mjs`](../frontend/tests/batch2.test.mjs). |

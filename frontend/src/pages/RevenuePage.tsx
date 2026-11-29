@@ -1,7 +1,5 @@
 /** Task 8.4 Revenue & Seasonality Explorer connected to /revenue/timeseries & /seasonality. */
 
-import { useState } from "react";
-
 import { SvgBarChart, type BarDatum } from "../components/charts/SvgBarChart";
 import {
   SvgTimeSeriesChart,
@@ -29,9 +27,15 @@ import {
   formatIsoDate,
   formatPercent,
 } from "../utils/format";
+import { buildSearchString, readSearchParamBool, readSearchParamString } from "../utils/urlState";
 import { resolveRevenueViewPhase } from "../utils/viewState";
 
 type MetricViewMode = "revenue" | "cancellations" | "volume";
+
+interface RevenuePageProps {
+  readonly search?: string;
+  readonly onSyncSearch?: (nextSearch: string, mode?: "replace" | "push") => void;
+}
 
 const REVENUE_COLUMNS: readonly TableColumn<RevenueTimeseriesPoint>[] = [
   {
@@ -94,13 +98,31 @@ const REVENUE_COLUMNS: readonly TableColumn<RevenueTimeseriesPoint>[] = [
   },
 ];
 
-export function RevenuePage() {
-  const [granularity, setGranularity] = useState<"monthly" | "daily">("monthly");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [includePartial, setIncludePartial] = useState(true);
-  const [activeTradingOnly, setActiveTradingOnly] = useState(false);
-  const [metricView, setMetricView] = useState<MetricViewMode>("revenue");
+export function RevenuePage({ search = "", onSyncSearch = () => {} }: RevenuePageProps) {
+  const granularity =
+    readSearchParamString(search, "granularity", "monthly") === "daily" ? "daily" : "monthly";
+  const startDate = readSearchParamString(search, "start_date", "");
+  const endDate = readSearchParamString(search, "end_date", "");
+  const includePartial = readSearchParamBool(search, "include_partial", true);
+  const activeTradingOnly = readSearchParamBool(search, "active_trading_days_only", false);
+  const rawMetricView = readSearchParamString(search, "view", "revenue");
+  const metricView: MetricViewMode =
+    rawMetricView === "cancellations" || rawMetricView === "volume" ? rawMetricView : "revenue";
+
+  const updateRevenueUrl = (
+    overrides: Readonly<Record<string, string | number | boolean | undefined | null>>,
+  ) => {
+    const merged: Record<string, string | number | boolean | undefined | null> = {
+      granularity: granularity === "monthly" ? undefined : granularity,
+      start_date: startDate || undefined,
+      end_date: endDate || undefined,
+      include_partial: includePartial ? undefined : false,
+      active_trading_days_only: granularity === "daily" && activeTradingOnly ? true : undefined,
+      view: metricView === "revenue" ? undefined : metricView,
+      ...overrides,
+    };
+    onSyncSearch(buildSearchString(merged), "replace");
+  };
 
   const hasInvalidDateRange = Boolean(startDate && endDate && startDate > endDate);
   const hasFilters = Boolean(
@@ -137,11 +159,10 @@ export function RevenuePage() {
   );
 
   const resetFilters = () => {
-    setGranularity("monthly");
-    setStartDate("");
-    setEndDate("");
-    setIncludePartial(true);
-    setActiveTradingOnly(false);
+    onSyncSearch(
+      buildSearchString({ view: metricView === "revenue" ? undefined : metricView }),
+      "replace",
+    );
   };
 
   const tsData = !hasInvalidDateRange ? tsQuery.data : null;
@@ -254,14 +275,16 @@ export function RevenuePage() {
             <button
               type="button"
               aria-pressed={granularity === "monthly"}
-              onClick={() => setGranularity("monthly")}
+              onClick={() =>
+                updateRevenueUrl({ granularity: undefined, active_trading_days_only: undefined })
+              }
             >
               Monthly
             </button>
             <button
               type="button"
               aria-pressed={granularity === "daily"}
-              onClick={() => setGranularity("daily")}
+              onClick={() => updateRevenueUrl({ granularity: "daily" })}
             >
               Daily
             </button>
@@ -275,7 +298,7 @@ export function RevenuePage() {
             type="date"
             className="dl-input"
             value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
+            onChange={(e) => updateRevenueUrl({ start_date: e.target.value || undefined })}
           />
         </div>
 
@@ -286,7 +309,7 @@ export function RevenuePage() {
             type="date"
             className="dl-input"
             value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
+            onChange={(e) => updateRevenueUrl({ end_date: e.target.value || undefined })}
           />
         </div>
 
@@ -294,7 +317,9 @@ export function RevenuePage() {
           <input
             type="checkbox"
             checked={includePartial}
-            onChange={(e) => setIncludePartial(e.target.checked)}
+            onChange={(e) =>
+              updateRevenueUrl({ include_partial: e.target.checked ? undefined : false })
+            }
           />
           <span>Include partial 2011-12 period</span>
         </label>
@@ -304,7 +329,11 @@ export function RevenuePage() {
             type="checkbox"
             checked={granularity === "daily" && activeTradingOnly}
             disabled={granularity !== "daily"}
-            onChange={(e) => setActiveTradingOnly(e.target.checked)}
+            onChange={(e) =>
+              updateRevenueUrl({
+                active_trading_days_only: e.target.checked ? true : undefined,
+              })
+            }
           />
           <span>Active trading days only (daily)</span>
         </label>
@@ -382,21 +411,21 @@ export function RevenuePage() {
                 <button
                   type="button"
                   aria-pressed={metricView === "revenue"}
-                  onClick={() => setMetricView("revenue")}
+                  onClick={() => updateRevenueUrl({ view: undefined })}
                 >
                   Revenue (£)
                 </button>
                 <button
                   type="button"
                   aria-pressed={metricView === "cancellations"}
-                  onClick={() => setMetricView("cancellations")}
+                  onClick={() => updateRevenueUrl({ view: "cancellations" })}
                 >
                   C-Cancels (£)
                 </button>
                 <button
                   type="button"
                   aria-pressed={metricView === "volume"}
-                  onClick={() => setMetricView("volume")}
+                  onClick={() => updateRevenueUrl({ view: "volume" })}
                 >
                   Orders &amp; Buyers
                 </button>

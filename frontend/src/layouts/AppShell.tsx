@@ -156,12 +156,36 @@ export function AppShell({
         </p>
         <nav aria-labelledby="nav-core-analytics">
           <ul className="dl-nav-list">
-            {NAV_ITEMS.map((item, idx) => {
+            {NAV_ITEMS.filter((item) => item.group === "core").map((item, idx) => {
               const isActive = item.route === route;
               return (
                 <li key={item.route}>
                   <a
                     ref={idx === 0 ? firstNavLinkRef : undefined}
+                    href={item.path}
+                    className="dl-nav-link"
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={(event) => handleNavClick(event, item.route)}
+                  >
+                    <span className="dl-nav-label">{item.label}</span>
+                    <span className="dl-nav-desc">{item.description}</span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
+        <p className="dl-nav-group-label" id="nav-intelligence-analytics">
+          Customer, Product &amp; Segments
+        </p>
+        <nav aria-labelledby="nav-intelligence-analytics">
+          <ul className="dl-nav-list">
+            {NAV_ITEMS.filter((item) => item.group === "intelligence").map((item) => {
+              const isActive = item.route === route;
+              return (
+                <li key={item.route}>
+                  <a
                     href={item.path}
                     className="dl-nav-link"
                     aria-current={isActive ? "page" : undefined}

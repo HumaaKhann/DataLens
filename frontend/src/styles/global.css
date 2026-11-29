@@ -879,3 +879,125 @@ select {
   background: var(--dl-bg-surface-muted);
   border-radius: 4px;
 }
+
+/* Pagination, Action Links & Builder Rows (Batch 2) */
+.dl-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--dl-space-3);
+  padding-top: var(--dl-space-3);
+  border-top: 1px solid var(--dl-border-subtle);
+  font-size: var(--dl-text-sm);
+}
+
+.dl-pagination-info {
+  color: var(--dl-text-muted);
+}
+
+.dl-pagination-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--dl-space-2);
+}
+
+.dl-pagination-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--dl-text-xs);
+  color: var(--dl-text-secondary);
+  margin-right: var(--dl-space-2);
+}
+
+.dl-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--dl-border-subtle);
+  border-radius: var(--dl-radius-sm);
+  background: var(--dl-bg-surface);
+  color: var(--dl-accent-primary);
+  font-size: var(--dl-text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dl-link-btn:hover {
+  background: var(--dl-accent-primary-soft);
+  border-color: #93c5fd;
+}
+
+.dl-link-btn[aria-pressed="true"] {
+  background: var(--dl-accent-primary);
+  border-color: var(--dl-accent-primary);
+  color: #ffffff;
+}
+
+.dl-rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dl-space-3);
+}
+
+.dl-rule-row {
+  display: grid;
+  gap: var(--dl-space-3);
+  grid-template-columns: minmax(180px, 1.4fr) minmax(110px, 0.8fr) minmax(180px, 1.5fr) auto;
+  align-items: end;
+  padding: var(--dl-space-3);
+  border: 1px solid var(--dl-border-subtle);
+  border-radius: var(--dl-radius-md);
+  background: var(--dl-bg-surface-muted);
+}
+
+@media (max-width: 800px) {
+  .dl-rule-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dl-watchlist-grid {
+  display: grid;
+  gap: var(--dl-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+
+.dl-watchlist-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: var(--dl-space-4);
+  border: 1px solid var(--dl-border-subtle);
+  border-radius: var(--dl-radius-md);
+  background: var(--dl-bg-surface-muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.dl-watchlist-card:hover {
+  border-color: #93c5fd;
+  background: var(--dl-accent-primary-soft);
+}
+
+.dl-watchlist-card[aria-pressed="true"] {
+  border-color: var(--dl-accent-primary);
+  background: var(--dl-accent-primary-soft);
+  box-shadow: inset 3px 0 0 var(--dl-accent-primary);
+}
+
+.dl-detail-banner {
+  border: 1px solid #bfdbfe;
+  background: var(--dl-bg-surface);
+  border-top: 3px solid var(--dl-accent-primary);
+  border-radius: var(--dl-radius-lg);
+  padding: var(--dl-space-5);
+  box-shadow: var(--dl-shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--dl-space-4);
+}

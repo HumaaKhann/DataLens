@@ -1,7 +1,5 @@
 /** Task 8.5 Cohort Retention Explorer using /cohorts/retention, /{cohort}, & /monthly-retention. */
 
-import { useState } from "react";
-
 import { CohortHeatmap } from "../components/charts/CohortHeatmap";
 import { SvgBarChart, type BarDatum } from "../components/charts/SvgBarChart";
 import {
@@ -28,7 +26,13 @@ import type {
   MonthlyRetentionResponse,
 } from "../types/api";
 import { formatCompactNumber, formatGbp, formatInteger, formatPercent } from "../utils/format";
+import { buildSearchString, readSearchParamBool, readSearchParamString } from "../utils/urlState";
 import { resolveCohortViewPhase } from "../utils/viewState";
+
+interface CohortsPageProps {
+  readonly search?: string;
+  readonly onSyncSearch?: (nextSearch: string, mode?: "replace" | "push") => void;
+}
 
 const TRAJECTORY_COLUMNS: readonly TableColumn<CohortRetentionCell>[] = [
   {
@@ -127,13 +131,30 @@ const MONTHLY_RET_COLUMNS: readonly TableColumn<MonthlyRetentionPoint>[] = [
   },
 ];
 
-export function CohortsPage() {
-  const [cohortStart, setCohortStart] = useState("");
-  const [cohortEnd, setCohortEnd] = useState("");
-  const [maxPeriodIndex, setMaxPeriodIndex] = useState<string>("12");
-  const [includePartial, setIncludePartial] = useState(false);
-  const [excludeLaunchCohort, setExcludeLaunchCohort] = useState(false);
-  const [selectedCohort, setSelectedCohort] = useState<string | null>(null);
+export function CohortsPage({ search = "", onSyncSearch = () => {} }: CohortsPageProps) {
+  const cohortStart = readSearchParamString(search, "cohort_start", "");
+  const cohortEnd = readSearchParamString(search, "cohort_end", "");
+  const maxPeriodIndex = readSearchParamString(search, "max_period_index", "12");
+  const includePartial = readSearchParamBool(search, "include_partial", false);
+  const excludeLaunchCohort = readSearchParamBool(search, "exclude_left_censored_2009_12", false);
+  const selectedCohortParam = readSearchParamString(search, "cohort", "");
+  const selectedCohort = selectedCohortParam || null;
+
+  const updateCohortUrl = (
+    overrides: Readonly<Record<string, string | number | boolean | undefined | null>>,
+    mode: "replace" | "push" = "replace",
+  ) => {
+    const merged: Record<string, string | number | boolean | undefined | null> = {
+      cohort_start: cohortStart || undefined,
+      cohort_end: cohortEnd || undefined,
+      max_period_index: maxPeriodIndex === "12" ? undefined : maxPeriodIndex,
+      include_partial: includePartial ? true : undefined,
+      exclude_left_censored_2009_12: excludeLaunchCohort ? true : undefined,
+      cohort: selectedCohort || undefined,
+      ...overrides,
+    };
+    onSyncSearch(buildSearchString(merged), mode);
+  };
 
   const hasInvalidCohortRange = Boolean(cohortStart && cohortEnd && cohortStart > cohortEnd);
   const parsedMaxPeriod = maxPeriodIndex === "all" ? undefined : Number(maxPeriodIndex);
@@ -192,11 +213,7 @@ export function CohortsPage() {
   );
 
   const resetFilters = () => {
-    setCohortStart("");
-    setCohortEnd("");
-    setMaxPeriodIndex("12");
-    setIncludePartial(false);
-    setExcludeLaunchCohort(false);
+    onSyncSearch(buildSearchString({ cohort: selectedCohort || undefined }), "replace");
   };
 
   const horizonBars: BarDatum[] = (retentionData?.horizon_summary ?? []).map((h) => ({
@@ -257,7 +274,7 @@ export function CohortsPage() {
             type="month"
             className="dl-input"
             value={cohortStart}
-            onChange={(e) => setCohortStart(e.target.value)}
+            onChange={(e) => updateCohortUrl({ cohort_start: e.target.value || undefined })}
           />
         </div>
 
@@ -268,7 +285,7 @@ export function CohortsPage() {
             type="month"
             className="dl-input"
             value={cohortEnd}
-            onChange={(e) => setCohortEnd(e.target.value)}
+            onChange={(e) => updateCohortUrl({ cohort_end: e.target.value || undefined })}
           />
         </div>
 
@@ -278,7 +295,11 @@ export function CohortsPage() {
             id="cohort-max-horizon"
             className="dl-select"
             value={maxPeriodIndex}
-            onChange={(e) => setMaxPeriodIndex(e.target.value)}
+            onChange={(e) =>
+              updateCohortUrl({
+                max_period_index: e.target.value === "12" ? undefined : e.target.value,
+              })
+            }
           >
             <option value="3">Up to M3</option>
             <option value="6">Up to M6</option>
@@ -293,7 +314,9 @@ export function CohortsPage() {
           <input
             type="checkbox"
             checked={includePartial}
-            onChange={(e) => setIncludePartial(e.target.checked)}
+            onChange={(e) =>
+              updateCohortUrl({ include_partial: e.target.checked ? true : undefined })
+            }
           />
           <span>Include partial 2011-12 observations</span>
         </label>
@@ -302,7 +325,11 @@ export function CohortsPage() {
           <input
             type="checkbox"
             checked={excludeLaunchCohort}
-            onChange={(e) => setExcludeLaunchCohort(e.target.checked)}
+            onChange={(e) =>
+              updateCohortUrl({
+                exclude_left_censored_2009_12: e.target.checked ? true : undefined,
+              })
+            }
           />
           <span>Exclude left-censored 2009-12 launch cohort</span>
         </label>
@@ -371,7 +398,7 @@ export function CohortsPage() {
               cohorts={retentionData.cohorts}
               cells={retentionData.cells}
               selectedCohort={effectiveSelectedCohort}
-              onSelectCohort={(cohortYm) => setSelectedCohort(cohortYm)}
+              onSelectCohort={(cohortYm) => updateCohortUrl({ cohort: cohortYm }, "push")}
             />
           </ChartCard>
 
@@ -406,7 +433,9 @@ export function CohortsPage() {
                       id="cohort-detail-select"
                       className="dl-select"
                       value={effectiveSelectedCohort ?? ""}
-                      onChange={(e) => setSelectedCohort(e.target.value)}
+                      onChange={(e) =>
+                        updateCohortUrl({ cohort: e.target.value || undefined }, "push")
+                      }
                     >
                       {availableCohorts.map((c) => (
                         <option key={c.cohort_year_month} value={c.cohort_year_month}>
