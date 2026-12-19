@@ -54,7 +54,7 @@ function withMockWindow(pathname, search, fn) {
 }
 
 describe("Phase 9 Batch 1 — App Routing & Deep-Link Integration", () => {
-  test("App resolves all 6 workbench routes and passes URL/path params to views cleanly", async () => {
+  test("App resolves the four supported views and sends withdrawn paths to the overview", async () => {
     const { App } = await load("/src/App.tsx");
 
     const cases = [
@@ -79,13 +79,6 @@ describe("Phase 9 Batch 1 — App Routing & Deep-Link Integration", () => {
         extraChecks: ["Invalid Cohort Range:", "Reset filters"],
       },
       {
-        pathname: "/customers/12346",
-        search: "",
-        expectedHeading: "Customers &amp; RFM Segmentation",
-        expectedActiveHref: 'href="/customers" class="dl-nav-link" aria-current="page"',
-        extraChecks: ["Customer Detail — #12346", "Back to customer list"],
-      },
-      {
         pathname: "/products/85123A",
         search: "",
         expectedHeading: "Products &amp; Returns Explorer",
@@ -95,12 +88,8 @@ describe("Phase 9 Batch 1 — App Routing & Deep-Link Integration", () => {
       {
         pathname: "/segments",
         search: "?preset=high_value_lapsed",
-        expectedHeading: "Segment Builder &amp; Retention Watchlist",
-        expectedActiveHref: 'href="/segments" class="dl-nav-link" aria-current="page"',
-        extraChecks: [
-          "Active watchlist preset: High-Spend Lapsed",
-          'class="dl-watchlist-card" aria-pressed="true"',
-        ],
+        expectedHeading: "Executive Overview",
+        expectedActiveHref: 'href="/" class="dl-nav-link" aria-current="page"',
       },
     ];
 
@@ -219,7 +208,7 @@ describe("Phase 9 Batch 1 — Explorer Filter Guards & API Error/Abort Semantics
 
     globalThis.fetch = async (url, init) => {
       seen.push({ url: String(url), signal: init?.signal });
-      if (String(url).includes("/segments/query")) {
+      if (String(url).includes("/products/returns/summary")) {
         return new Response(
           JSON.stringify({
             detail: "Filter count exceeds maximum of 15.",
@@ -245,8 +234,8 @@ describe("Phase 9 Batch 1 — Explorer Filter Guards & API Error/Abort Semantics
 
       await assert.rejects(
         () =>
-          api.queryCustomerSegment(
-            { combinator: "and", filters: [], page: 1, page_size: 50 },
+          api.fetchProductReturnsSummary(
+            {},
             { baseUrl: "http://example.test", signal: controller.signal },
           ),
         (err) =>

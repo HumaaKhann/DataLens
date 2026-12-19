@@ -4,8 +4,6 @@ import { APP_CONFIG } from "../config/env";
 import type {
   CohortDetailResponse,
   CohortRetentionResponse,
-  CustomerDetailResponse,
-  CustomerListResponse,
   ErrorResponse,
   HealthResponse,
   MonthlyRetentionResponse,
@@ -15,10 +13,6 @@ import type {
   ProductReturnsSummaryResponse,
   RevenueSeasonalityResponse,
   RevenueTimeseriesResponse,
-  RfmSummaryResponse,
-  SegmentBuilderSchemaResponse,
-  SegmentQueryRequest,
-  SegmentQueryResponse,
 } from "../types/api";
 
 export class ApiClientError extends Error {
@@ -58,27 +52,6 @@ export interface MonthlyRetentionParams {
   readonly start_date?: string;
   readonly end_date?: string;
   readonly include_partial?: boolean;
-}
-
-export type CustomerSortField =
-  | "qualifying_paid_spend"
-  | "qualifying_paid_invoice_count"
-  | "recency_days"
-  | "identified_net_merchandise_revenue"
-  | "customer_id";
-
-export interface CustomerListParams {
-  readonly qualifying_only?: boolean;
-  readonly country?: string;
-  readonly rfm_segment?: string;
-  readonly repeat_only?: boolean;
-  readonly active_trailing_90d?: boolean;
-  readonly min_spend?: number;
-  readonly max_spend?: number;
-  readonly sort_by?: CustomerSortField;
-  readonly sort_order?: "asc" | "desc";
-  readonly page?: number;
-  readonly page_size?: number;
 }
 
 export type ProductSortField =
@@ -275,40 +248,6 @@ export function fetchCohortDetail(
   );
 }
 
-export function fetchCustomers(
-  params: CustomerListParams = {},
-  options?: RequestOptions,
-): Promise<CustomerListResponse> {
-  const qs = buildQueryString({
-    qualifying_only: params.qualifying_only,
-    country: params.country,
-    rfm_segment: params.rfm_segment,
-    repeat_only: params.repeat_only,
-    active_trailing_90d: params.active_trailing_90d,
-    min_spend: params.min_spend,
-    max_spend: params.max_spend,
-    sort_by: params.sort_by,
-    sort_order: params.sort_order,
-    page: params.page,
-    page_size: params.page_size,
-  });
-  return requestJson<CustomerListResponse>(`${APP_CONFIG.apiPrefix}/customers${qs}`, options);
-}
-
-export function fetchCustomerDetail(
-  customerId: number,
-  options?: RequestOptions,
-): Promise<CustomerDetailResponse> {
-  return requestJson<CustomerDetailResponse>(
-    `${APP_CONFIG.apiPrefix}/customers/${encodeURIComponent(String(customerId))}`,
-    options,
-  );
-}
-
-export function fetchRfmSummary(options?: RequestOptions): Promise<RfmSummaryResponse> {
-  return requestJson<RfmSummaryResponse>(`${APP_CONFIG.apiPrefix}/rfm/summary`, options);
-}
-
 export function fetchProducts(
   params: ProductListParams = {},
   options?: RequestOptions,
@@ -352,24 +291,4 @@ export function fetchProductReturnsSummary(
     `${APP_CONFIG.apiPrefix}/products/returns/summary${qs}`,
     options,
   );
-}
-
-export function fetchSegmentSchema(
-  options?: RequestOptions,
-): Promise<SegmentBuilderSchemaResponse> {
-  return requestJson<SegmentBuilderSchemaResponse>(
-    `${APP_CONFIG.apiPrefix}/segments/schema`,
-    options,
-  );
-}
-
-export function queryCustomerSegment(
-  body: SegmentQueryRequest,
-  options?: RequestOptions,
-): Promise<SegmentQueryResponse> {
-  return requestJson<SegmentQueryResponse>(`${APP_CONFIG.apiPrefix}/segments/query`, {
-    ...options,
-    method: "POST",
-    body,
-  });
 }

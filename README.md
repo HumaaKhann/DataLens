@@ -1,6 +1,6 @@
 # DataLens
 
-DataLens is a commercial and customer analytics application built on the UCI **Online Retail II** dataset (`1,067,371` raw invoice lines across `2009-12-01` to `2011-12-09`). It pairs a reproducible DuckDB analytical pipeline (`staging` -> `cleaning` -> `core` -> `marts`), a leak-guarded `scikit-learn` 90-day purchase-inactivity model, a read-only FastAPI API with generated TypeScript contracts, and a six-view React workbench.
+DataLens is a commercial and customer analytics application built on the UCI **Online Retail II** dataset (`1,067,371` raw invoice lines across `2009-12-01` to `2011-12-09`). It pairs a reproducible DuckDB analytical pipeline (`staging` -> `cleaning` -> `core` -> `marts`), a leak-guarded `scikit-learn` 90-day purchase-inactivity model, a read-only FastAPI API with generated TypeScript contracts, and a four-view React workbench.
 
 ---
 
@@ -20,8 +20,8 @@ DataLens makes these data-quality boundaries explicit rather than hiding them be
 
 - **Full-Row Lineage & Cleaning Audit:** Accounts for `100%` of the `1,067,371` raw Excel rows across `13` mutually exclusive disposition categories while preserving raw `source_sheet` and `excel_row` provenance and non-destructive outlier flags (`1,044,848` deduplicated rows + `22,523` overlap duplicates).
 - **Dimensional Warehouse & Versioned SQL Marts:** Materializes `core.dim_customer`, `core.dim_product`, `core.dim_date`, `core.fact_invoice_lines`, and pre-aggregated DuckDB marts (`sql/marts/`, `sql/analytics/`) verified by an independent SQL reconciliation checker (`36/36` checks).
-- **Commercial, Cohort & RFM Exploration:** Exposes daily/monthly gross sales vs. C-cancellation exposure vs. net revenue, comparable Jan–Nov YoY seasonality, dense `M0–M24` acquisition cohorts (isolating the left-censored `2009-12` cohort and partial `2011-12` truncation), and tie-invariant `5,852`-buyer RFM segmentation.
-- **Interactive Customer Segment Builder:** Evaluates validated `AND`/`OR` queries across `19` allowlisted customer and RFM attributes (`15`-rule cap, `50`-item list cap) translated into parameterized DuckDB SQL without client-supplied SQL fragments.
+- **Interactive Analytics Workbench:** Provides Executive Overview, Revenue & Seasonality, Cohort Retention, and Products & Returns views, with URL-synchronized filters, cohort exploration, product detail, and return-exposure analysis.
+- **API Documentation:** Publishes the active FastAPI contract through Swagger UI, ReDoc, and the OpenAPI JSON endpoint. Customer, RFM, segment-builder, and retention-watchlist views and routes are not part of the current application; their analytical marts and pipeline outputs remain available locally.
 - **90-Day Purchase-Inactivity Modeling (Offline Batch):** Evaluates temporally stepped, zero-leakage snapshots (`T1`–`T4`, `91`-day intervals) for 90-day inactivity risk (`target_inactive_90d`), explicitly distinguishing temporary dormancy (`17.20%` natural inter-purchase gaps exceed `90` days) from permanent churn.
 
 ---
@@ -33,7 +33,7 @@ DataLens makes these data-quality boundaries explicit rather than hiding them be
 | **Data Pipeline & Warehouse** | Python 3.12+ (verified locally on 3.14.7), Pandas, NumPy, openpyxl, DuckDB (`2.0.1`), SQL | Read-only XLSX ingestion, row cleaning, star schema, and precomputed analytical marts |
 | **Statistical & ML Pipeline** | Python `statistics`, SciPy, scikit-learn (`1.9.1`) | Bootstrap CIs, FDR-corrected hypothesis tests, regularized logistic regression baseline & holdout scoring |
 | **Backend API & Contracts** | FastAPI, Pydantic v2, Pydantic Settings, Uvicorn | Strictly read-only DuckDB query layer, `/health` & `/health/ready` probes, OpenAPI -> TS codegen |
-| **Frontend Workbench** | React 19, TypeScript 6, Vite 8 | Six-route SPA with URL-synchronized filter state, abort-safe data hooks, and SVG charts/heatmaps |
+| **Frontend Workbench** | React 19, TypeScript 6, Vite 8 | Four-view SPA with URL-synchronized filter state, abort-safe data hooks, and SVG charts/heatmaps |
 | **Quality & Packaging** | Pytest, Ruff, Prettier, ESLint, GitHub Actions, Docker + Nginx | Automated backend/frontend verification and optional container/reverse-proxy configuration |
 
 ---
@@ -54,7 +54,7 @@ data/raw/online_retail_II.xlsx  (immutable source workbook; SHA-256 verified)
    ├──▶ backend/pipeline/analytics*.py & features.py / modeling.py  ──▶  data/processed/phase6/
    │
    ▼  FastAPI (readonly_duckdb_connection, per-request read_only=True)
-   │     └── /health, /health/ready, /api/v1/{overview,revenue,cohorts,customers,rfm,products,segments}
+   │     └── /health, /health/ready, /api/v1/{overview,revenue,cohorts,products}
    │
    ▼  backend/app/codegen.py  ──▶  frontend/src/types/api.ts  ──▶  React 19 Workbench (/)
 ```
@@ -238,11 +238,9 @@ Core endpoints:
 - `GET /api/v1/overview` — Lens 1 / Lens 2 headline KPIs and full audit ledger reconciliation
 - `GET /api/v1/revenue/timeseries` & `/seasonality` — Monthly/daily series (`include_partial`, `active_trading_days_only`) and YoY/weekday seasonality
 - `GET /api/v1/cohorts/retention`, `/cohorts/monthly-retention`, `/cohorts/{cohort_year_month}` — Cohort matrix, horizon decay, and single-cohort trajectory
-- `GET /api/v1/customers`, `/customers/{customer_id}`, `/rfm/summary` — Non-PII customer directory, RFM decomposition, and profile metrics
 - `GET /api/v1/products`, `/products/{stock_code}`, `/products/returns/summary` — SKU revenue vs. C-cancellation exposure and StockCode taxonomy reconciliation
-- `GET /api/v1/segments/schema` & `POST /api/v1/segments/query` — Allowlisted customer rule builder returning summary KPIs, country split, and paginated accounts
 
-See [docs/architecture/phase7_batch1_api.md](docs/architecture/phase7_batch1_api.md) and [docs/architecture/phase7_batch2_api.md](docs/architecture/phase7_batch2_api.md) for request/response contracts.
+See [docs/architecture/phase7_batch1_api.md](docs/architecture/phase7_batch1_api.md) for active request/response contracts. The Phase 7 Batch 2 notes document retired endpoints for historical context; they are not part of the live OpenAPI contract.
 
 ---
 
@@ -262,7 +260,13 @@ Full methodology, percentiles, and bottleneck notes are in [docs/architecture/pe
 
 ## Demo & Visual Inspection
 
-No static screenshots are committed to the repository. To inspect the six application views visually (`/` Overview, `/revenue` Revenue & Seasonality, `/cohorts` Cohort Retention Heatmap, `/customers` Customers & RFM, `/products` Products & Returns, `/segments` Segment Builder & Watchlists), start both local servers as shown above and navigate to `http://127.0.0.1:5173`.
+No static screenshots are committed to the repository. To demo the remaining features:
+
+1. Confirm the local DuckDB marts are available at the configured `DATALENS_DUCKDB_PATH` (default: `data/marts/datalens.duckdb`).
+2. Start FastAPI from the repository root: `.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8000`.
+3. In a second terminal, start the frontend: `cd frontend; npm run dev`.
+4. Open `http://127.0.0.1:5173` and explore Executive Overview, Revenue & Seasonality, Cohort Retention, and Products & Returns from the sidebar.
+5. Open `http://127.0.0.1:8000/docs` for Swagger UI, `http://127.0.0.1:8000/redoc` for ReDoc, or `http://127.0.0.1:8000/openapi.json` for the live OpenAPI contract.
 
 ---
 

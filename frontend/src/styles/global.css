@@ -960,36 +960,6 @@ select {
   }
 }
 
-.dl-watchlist-grid {
-  display: grid;
-  gap: var(--dl-space-3);
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-}
-
-.dl-watchlist-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: var(--dl-space-4);
-  border: 1px solid var(--dl-border-subtle);
-  border-radius: var(--dl-radius-md);
-  background: var(--dl-bg-surface-muted);
-  text-align: left;
-  cursor: pointer;
-}
-
-.dl-watchlist-card:hover {
-  border-color: #93c5fd;
-  background: var(--dl-accent-primary-soft);
-}
-
-.dl-watchlist-card[aria-pressed="true"] {
-  border-color: var(--dl-accent-primary);
-  background: var(--dl-accent-primary-soft);
-  box-shadow: inset 3px 0 0 var(--dl-accent-primary);
-}
-
 .dl-detail-banner {
   border: 1px solid #bfdbfe;
   background: var(--dl-bg-surface);

@@ -16,13 +16,10 @@ from backend.app.repositories import (
 )
 from backend.app.routers import (
     cohorts,
-    customers,
     health,
     overview,
     products,
     revenue,
-    rfm,
-    segments,
 )
 from backend.app.schemas import ErrorResponse
 from backend.core.config import Settings, get_settings
@@ -42,7 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application = FastAPI(
         title=cfg.app_name,
         version=cfg.app_version,
-        description="DataLens Commercial & Customer Intelligence Workbench API",
+        description="DataLens Commercial Analytics API",
     )
     if settings is not None:
         application.dependency_overrides[get_settings] = lambda: settings
@@ -110,10 +107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(overview.router, prefix=api_prefix)
     application.include_router(revenue.router, prefix=api_prefix)
     application.include_router(cohorts.router, prefix=api_prefix)
-    application.include_router(customers.router, prefix=api_prefix)
-    application.include_router(rfm.router, prefix=api_prefix)
     application.include_router(products.router, prefix=api_prefix)
-    application.include_router(segments.router, prefix=api_prefix)
     return application
 
 

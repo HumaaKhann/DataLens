@@ -29,15 +29,18 @@ async function load(modPath) {
   return viteServer.ssrLoadModule(modPath);
 }
 
-describe("DataLens Phase 8 Batch 2 — Routing, URL State & Segment Rule Compiler", () => {
-  test("navigation parses Batch 2 routes cleanly across core and intelligence groups", async () => {
+describe("DataLens active workbench routing and view state", () => {
+  test("navigation exposes only the four supported workbench views", async () => {
     const nav = await load("/src/types/navigation.ts");
-    assert.equal(nav.NAV_ITEMS.length, 6);
-    assert.equal(nav.parseRouteFromPathname("/customers"), "customers");
-    assert.equal(nav.parseRouteFromPathname("/customers/12345"), "customers");
+    assert.deepEqual(
+      nav.NAV_ITEMS.map((item) => item.label),
+      ["Executive Overview", "Revenue & Seasonality", "Cohort Retention", "Products & Returns"],
+    );
+    assert.equal(nav.parseRouteFromPathname("/customers"), "overview");
+    assert.equal(nav.parseRouteFromPathname("/customers/12345"), "overview");
     assert.equal(nav.parseRouteFromPathname("/products"), "products");
     assert.equal(nav.parseRouteFromPathname("/products/85123A"), "products");
-    assert.equal(nav.parseRouteFromPathname("/segments"), "segments");
+    assert.equal(nav.parseRouteFromPathname("/segments"), "overview");
   });
 
   test("urlState helpers serialize and parse query parameters reproducibly", async () => {
@@ -50,7 +53,10 @@ describe("DataLens Phase 8 Batch 2 — Routing, URL State & Segment Rule Compile
       flag: false,
     });
     assert.equal(qs, "?country=France&page=2&flag=false");
-    assert.equal(url.buildRouteUrl("customers", { customerId: 101 }), "/customers?customerId=101");
+    assert.equal(
+      url.buildRouteUrl("products", { stockCode: "85123A" }),
+      "/products?stockCode=85123A",
+    );
     assert.equal(url.readSearchParamString(qs, "country", ""), "France");
     assert.equal(url.readSearchParamBool(qs, "flag", true), false);
     assert.equal(url.readSearchParamPositiveInt(qs, "page", 1), 2);
@@ -59,75 +65,8 @@ describe("DataLens Phase 8 Batch 2 — Routing, URL State & Segment Rule Compile
     assert.equal(url.readSearchParamTriState("?repeat_only=bad", "repeat_only"), "");
   });
 
-  test("compileSegmentDraftRules enforces schema types, operators, dates, and caps", async () => {
-    const { compileSegmentDraftRules, resolvePagedListViewPhase } =
-      await load("/src/utils/viewState.ts");
-
-    const sampleSchema = [
-      {
-        field: "monetary_spend",
-        value_type: "number",
-        allowed_operators: ["eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in"],
-      },
-      {
-        field: "primary_qualifying_country",
-        value_type: "string",
-        allowed_operators: ["eq", "neq", "in", "not_in"],
-      },
-      {
-        field: "cohort_month",
-        value_type: "date",
-        allowed_operators: ["eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in"],
-      },
-      {
-        field: "is_active_trailing_90d_at_cutoff",
-        value_type: "boolean",
-        allowed_operators: ["eq", "neq"],
-      },
-    ];
-
-    const ok = compileSegmentDraftRules(
-      [
-        { id: "1", field: "monetary_spend", operator: "gte", rawValue: "500" },
-        {
-          id: "2",
-          field: "primary_qualifying_country",
-          operator: "in",
-          rawValue: "France, Germany",
-        },
-        { id: "3", field: "cohort_month", operator: "gte", rawValue: "2010-01-01" },
-        { id: "4", field: "is_active_trailing_90d_at_cutoff", operator: "eq", rawValue: "false" },
-      ],
-      sampleSchema,
-      50,
-      15,
-    );
-    assert.equal(ok.errors.length, 0);
-    assert.deepEqual(ok.rules, [
-      { field: "monetary_spend", operator: "gte", value: 500 },
-      { field: "primary_qualifying_country", operator: "in", value: ["France", "Germany"] },
-      { field: "cohort_month", operator: "gte", value: "2010-01-01" },
-      { field: "is_active_trailing_90d_at_cutoff", operator: "eq", value: false },
-    ]);
-
-    const invalid = compileSegmentDraftRules(
-      [
-        { id: "a", field: "customer_id", operator: "eq", rawValue: "101" },
-        { id: "b", field: "primary_qualifying_country", operator: "gt", rawValue: "France" },
-        { id: "c", field: "cohort_month", operator: "gte", rawValue: "2010-02-30" },
-        {
-          id: "d",
-          field: "monetary_spend",
-          operator: "in",
-          rawValue: Array.from({ length: 51 }, (_, i) => String(i)).join(","),
-        },
-      ],
-      sampleSchema,
-      50,
-      15,
-    );
-    assert.equal(invalid.errors.length, 4);
-
+  test("paged list view reports invalid filters before rendering results", async () => {
+    const { resolvePagedListViewPhase } = await load("/src/utils/viewState.ts");
     assert.equal(
       resolvePagedListViewPhase({
         hasInvalidFilter: true,
@@ -141,7 +80,7 @@ describe("DataLens Phase 8 Batch 2 — Routing, URL State & Segment Rule Compile
 });
 
 describe("DataLens Phase 8 Batch 2 — API Client Requests", () => {
-  test("constructs Customer, RFM, Product, Returns & POST Segment endpoints accurately", async () => {
+  test("constructs the supported product and returns endpoints accurately", async () => {
     const api = await load("/src/services/apiClient.ts");
     const recorded = [];
     const originalFetch = globalThis.fetch;
@@ -158,21 +97,6 @@ describe("DataLens Phase 8 Batch 2 — API Client Requests", () => {
     };
 
     try {
-      await api.fetchCustomers(
-        {
-          qualifying_only: false,
-          rfm_segment: "Champions",
-          repeat_only: true,
-          min_spend: 100,
-          sort_by: "recency_days",
-          sort_order: "asc",
-          page: 2,
-          page_size: 25,
-        },
-        { baseUrl: "http://example.test" },
-      );
-      await api.fetchCustomerDetail(14646, { baseUrl: "http://example.test" });
-      await api.fetchRfmSummary({ baseUrl: "http://example.test" });
       await api.fetchProducts(
         {
           merchandise_only: true,
@@ -188,50 +112,29 @@ describe("DataLens Phase 8 Batch 2 — API Client Requests", () => {
         { min_lines: 20, min_gms: 1000, include_partial_monthly: false },
         { baseUrl: "http://example.test" },
       );
-      await api.fetchSegmentSchema({ baseUrl: "http://example.test" });
-      await api.queryCustomerSegment(
-        {
-          combinator: "and",
-          filters: [{ field: "is_active_trailing_90d_at_cutoff", operator: "eq", value: false }],
-          page: 1,
-          page_size: 50,
-        },
-        { baseUrl: "http://example.test" },
-      );
     } finally {
       globalThis.fetch = originalFetch;
     }
 
     assert.equal(
       recorded[0].url,
-      "http://example.test/api/v1/customers?qualifying_only=false&rfm_segment=Champions&repeat_only=true&min_spend=100&sort_by=recency_days&sort_order=asc&page=2&page_size=25",
-    );
-    assert.equal(recorded[1].url, "http://example.test/api/v1/customers/14646");
-    assert.equal(recorded[2].url, "http://example.test/api/v1/rfm/summary");
-    assert.equal(
-      recorded[3].url,
       "http://example.test/api/v1/products?merchandise_only=true&search=100%25&negative_net_only=true&page=1&page_size=50",
     );
-    assert.equal(recorded[4].url, "http://example.test/api/v1/products/85123A%2FB");
+    assert.equal(recorded[1].url, "http://example.test/api/v1/products/85123A%2FB");
     assert.equal(
-      recorded[5].url,
+      recorded[2].url,
       "http://example.test/api/v1/products/returns/summary?min_lines=20&min_gms=1000&include_partial_monthly=false",
     );
-    assert.equal(recorded[6].url, "http://example.test/api/v1/segments/schema");
-    assert.equal(recorded[7].method, "POST");
-    assert.equal(recorded[7].url, "http://example.test/api/v1/segments/query");
-    assert.deepEqual(recorded[7].body.filters, [
-      { field: "is_active_trailing_90d_at_cutoff", operator: "eq", value: false },
-    ]);
+    assert.equal(api.fetchCustomers, undefined);
+    assert.equal(api.fetchRfmSummary, undefined);
+    assert.equal(api.queryCustomerSegment, undefined);
   });
 });
 
 describe("DataLens Phase 8 Batch 2 — Pages, Pagination & Invalid-Filter States", () => {
-  test("PaginationBar, CustomersPage, ProductsPage, and SegmentsPage render expected controls & guards", async () => {
+  test("PaginationBar, ProductsPage, and AppShell render supported controls & navigation", async () => {
     const { PaginationBar } = await load("/src/components/ui/PaginationBar.tsx");
-    const { CustomersPage } = await load("/src/pages/CustomersPage.tsx");
     const { ProductsPage } = await load("/src/pages/ProductsPage.tsx");
-    const { SegmentsPage } = await load("/src/pages/SegmentsPage.tsx");
     const { AppShell } = await load("/src/layouts/AppShell.tsx");
 
     const pagHtml = renderToStaticMarkup(
@@ -249,30 +152,6 @@ describe("DataLens Phase 8 Batch 2 — Pages, Pagination & Invalid-Filter States
       }),
     );
     assert.ok(pagHtml.includes("Showing 51–100 of 135 items (Page 2 of 3)"));
-
-    const custInvalidHtml = renderToStaticMarkup(
-      React.createElement(CustomersPage, {
-        search: "?min_spend=500&max_spend=100&customerId=101",
-        onSyncSearch: () => {},
-        onNavigate: () => {},
-      }),
-    );
-    assert.ok(custInvalidHtml.includes("Customers &amp; RFM Segmentation"));
-    assert.ok(custInvalidHtml.includes("Customer Detail — #101"));
-    assert.ok(custInvalidHtml.includes("Back to customer list"));
-    assert.ok(custInvalidHtml.includes("Inspect ID"));
-    assert.ok(custInvalidHtml.includes("Invalid Spend Range:"));
-    assert.ok(!custInvalidHtml.includes("No customers match the selected filters"));
-
-    const custBadIdHtml = renderToStaticMarkup(
-      React.createElement(CustomersPage, {
-        search: "?customerId=abc",
-        onSyncSearch: () => {},
-        onNavigate: () => {},
-      }),
-    );
-    assert.ok(custBadIdHtml.includes("Customer Detail"));
-    assert.ok(custBadIdHtml.includes("Invalid Customer ID"));
 
     const prodInvalidHtml = renderToStaticMarkup(
       React.createElement(ProductsPage, {
@@ -296,44 +175,9 @@ describe("DataLens Phase 8 Batch 2 — Pages, Pagination & Invalid-Filter States
     assert.ok(prodSearchHtml.includes("Clear search"));
     assert.ok(prodSearchHtml.includes("Apply search/thresholds"));
 
-    const segHtml = renderToStaticMarkup(
-      React.createElement(SegmentsPage, {
-        search: "",
-        onSyncSearch: () => {},
-        onNavigate: () => {},
-      }),
-    );
-    assert.ok(segHtml.includes("Segment Builder &amp; Retention Watchlist"));
-    assert.ok(segHtml.includes("Dormant Repeat Buyers (Trailing 90d+)"));
-    assert.ok(segHtml.includes("High-Spend Lapsed"));
-    assert.ok(segHtml.includes("Showing all Lens 2 qualifying buyers (no filter rules active)"));
-    assert.ok(!segHtml.includes('class="dl-watchlist-card" aria-pressed="true"'));
-
-    const segPresetHtml = renderToStaticMarkup(
-      React.createElement(SegmentsPage, {
-        search: "?preset=dormant_repeat",
-        onSyncSearch: () => {},
-        onNavigate: () => {},
-      }),
-    );
-    assert.ok(
-      segPresetHtml.includes("Active watchlist preset: Dormant Repeat Buyers (Trailing 90d+)"),
-    );
-    assert.ok(segPresetHtml.includes('class="dl-watchlist-card" aria-pressed="true"'));
-    assert.ok(segPresetHtml.includes("Matched Segment Summary"));
-
-    const segBadRulesHtml = renderToStaticMarkup(
-      React.createElement(SegmentsPage, {
-        search: "?rules=not-valid-json",
-        onSyncSearch: () => {},
-        onNavigate: () => {},
-      }),
-    );
-    assert.ok(segBadRulesHtml.includes("Invalid URL Segment Filters:"));
-
     const shellHtml = renderToStaticMarkup(
       React.createElement(AppShell, {
-        route: "segments",
+        route: "products",
         onNavigate: () => {},
         backendStatus: "connected",
         backendVersion: "0.1.0",
@@ -341,8 +185,9 @@ describe("DataLens Phase 8 Batch 2 — Pages, Pagination & Invalid-Filter States
         children: React.createElement("div", null, "Body"),
       }),
     );
-    assert.ok(shellHtml.includes('href="/customers"'));
     assert.ok(shellHtml.includes('href="/products"'));
-    assert.ok(shellHtml.includes('href="/segments"'));
+    assert.ok(!shellHtml.includes('href="/customers"'));
+    assert.ok(!shellHtml.includes('href="/segments"'));
+    assert.ok(!shellHtml.includes("Retention Watchlist"));
   });
 });

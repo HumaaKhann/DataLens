@@ -375,17 +375,6 @@ def test_end_to_end_workbook_through_marts_analytics_ml_and_fastapi(tmp_path: Pa
     assert coh_excl.status_code == 200
     assert all(c["cohort_year_month"] != "2009-12" for c in coh_excl.json()["cohorts"])
 
-    cust_qual = client.get("/api/v1/customers")
-    assert cust_qual.status_code == 200
-    assert cust_qual.json()["pagination"]["total_items"] == 29
-    cust_all = client.get("/api/v1/customers?qualifying_only=false")
-    assert cust_all.status_code == 200
-    assert cust_all.json()["pagination"]["total_items"] == 30
-    assert any(c["customer_id"] == 19999 for c in cust_all.json()["items"])
-
-    assert client.get("/api/v1/customers/12346").status_code == 200
-    assert client.get("/api/v1/customers/3").status_code == 404
-    assert client.get("/api/v1/customers?min_spend=inf").status_code == 422
     assert client.get("/api/v1/products?min_gms=inf").status_code == 422
     assert client.get("/api/v1/products/returns/summary?min_gms=nan").status_code == 422
 
@@ -399,22 +388,6 @@ def test_end_to_end_workbook_through_marts_analytics_ml_and_fastapi(tmp_path: Pa
     prod_ret = client.get("/api/v1/products/returns/summary")
     assert prod_ret.status_code == 200
     assert prod_ret.json()["negative_net_merchandise_skus"] == 1
-
-    # Segment query for dormant repeat buyers matches Phase 5 dormant group cleanly (14 buyers)
-    seg_dormant = client.post(
-        "/api/v1/segments/query",
-        json={
-            "combinator": "and",
-            "filters": [
-                {"field": "is_active_trailing_90d_at_cutoff", "operator": "eq", "value": False},
-                {"field": "is_repeat_customer_invoice", "operator": "eq", "value": True},
-            ],
-            "page": 1,
-            "page_size": 50,
-        },
-    )
-    assert seg_dormant.status_code == 200
-    assert seg_dormant.json()["summary"]["total_customers"] == 14
 
     # 6. Strict read-only preservation check across P5.2, P6, and P7 API requests
     with duckdb_connection(db_path, read_only=True, settings=settings) as conn:

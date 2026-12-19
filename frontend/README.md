@@ -22,16 +22,17 @@ React 19 + TypeScript 6 single-page analytics interface built with Vite 8, consu
    ```
    Open `http://127.0.0.1:5173`. Default FastAPI `DATALENS_CORS_ORIGINS` allows `http://127.0.0.1:5173` and `http://localhost:5173`.
 
-## Implemented Routes
+## Active Workbench Views & API Docs
 
 - `/` — **Executive Overview** (`GET /api/v1/overview`)
 - `/revenue` — **Revenue & Seasonality Explorer** (`GET /api/v1/revenue/timeseries`, `GET /api/v1/revenue/seasonality`)
 - `/cohorts` — **Cohort Retention Explorer** (`GET /api/v1/cohorts/retention`, `GET /api/v1/cohorts/monthly-retention`, `GET /api/v1/cohorts/{cohort_year_month}`)
-- `/customers` — **Customers & RFM** (`GET /api/v1/customers`, `GET /api/v1/customers/{customer_id}`, `GET /api/v1/rfm/summary`)
 - `/products` — **Products & Returns Explorer** (`GET /api/v1/products`, `GET /api/v1/products/returns/summary`, `GET /api/v1/products/{stock_code}`)
-- `/segments` — **Segments & Retention Watchlist** (`GET /api/v1/segments/schema`, `POST /api/v1/segments/query`, `GET /api/v1/rfm/summary`)
+- API documentation — Swagger UI at `http://127.0.0.1:8000/docs`, ReDoc at `http://127.0.0.1:8000/redoc`, and OpenAPI JSON at `http://127.0.0.1:8000/openapi.json`
 
-Architecture notes: [phase8_batch1_frontend.md](../docs/architecture/phase8_batch1_frontend.md) and [phase8_batch2_frontend.md](../docs/architecture/phase8_batch2_frontend.md).
+Customer, RFM, Segment Builder, and Retention Watchlist UI/API surfaces have been retired. Their DuckDB marts and pipeline outputs remain intact.
+
+Architecture notes: [phase8_batch1_frontend.md](../docs/architecture/phase8_batch1_frontend.md) and [phase8_batch2_frontend.md](../docs/architecture/phase8_batch2_frontend.md). Batch 2 notes record the former implementation and are not a list of active screens.
 
 ## Quality & Build Scripts (run from `frontend/`)
 

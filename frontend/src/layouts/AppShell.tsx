@@ -176,12 +176,12 @@ export function AppShell({
           </ul>
         </nav>
 
-        <p className="dl-nav-group-label" id="nav-intelligence-analytics">
-          Customer, Product &amp; Segments
+        <p className="dl-nav-group-label" id="nav-commerce-analytics">
+          Commerce Analytics
         </p>
-        <nav aria-labelledby="nav-intelligence-analytics">
+        <nav aria-labelledby="nav-commerce-analytics">
           <ul className="dl-nav-list">
-            {NAV_ITEMS.filter((item) => item.group === "intelligence").map((item) => {
+            {NAV_ITEMS.filter((item) => item.group === "commerce").map((item) => {
               const isActive = item.route === route;
               return (
                 <li key={item.route}>

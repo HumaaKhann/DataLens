@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 from datetime import datetime
 from pathlib import Path
 
@@ -17,7 +16,6 @@ from backend.app.main import create_app
 from backend.app.repositories import AnalyticsRepository
 from backend.core.config import Settings
 from backend.core.db import duckdb_connection
-from backend.pipeline.analytics import run_phase5_batch1_analytics_on_connection
 from backend.pipeline.cleaning import run_cleaning_dispositions_on_connection
 from backend.pipeline.core import refresh_core_warehouse_on_connection
 from backend.pipeline.marts import refresh_batch1_marts_on_connection
@@ -25,8 +23,8 @@ from backend.pipeline.outliers import run_outlier_and_offset_audit_on_connection
 from tests.test_core_warehouse import _row, _seed_staging
 
 
-def _build_batch2_api_fixture(db_path: Path, *, include_rfm: bool = True) -> None:
-    """Seed DuckDB with Lens 2 buyers, non-qualifying account, cancellations, ops & writeoffs."""
+def _build_batch2_api_fixture(db_path: Path) -> None:
+    """Seed DuckDB with product sales, cancellations, operational lines & writeoffs."""
     rows = [
         # Customer 101 (UK repeat): 2 paid purchases on 85123A & 84879
         _row(
@@ -186,67 +184,48 @@ def _build_batch2_api_fixture(db_path: Path, *, include_rfm: bool = True) -> Non
         run_outlier_and_offset_audit_on_connection(conn)
         refresh_core_warehouse_on_connection(conn)
         refresh_batch1_marts_on_connection(conn)
-        if include_rfm:
-            run_phase5_batch1_analytics_on_connection(conn, persist_rfm_marts=True)
 
 
 @pytest.fixture(scope="module")
 def seeded_b2_db(tmp_path_factory: pytest.TempPathFactory) -> Path:
     db_path = tmp_path_factory.mktemp("phase7_b2") / "b2_fixture.duckdb"
-    _build_batch2_api_fixture(db_path, include_rfm=True)
+    _build_batch2_api_fixture(db_path)
     return db_path
 
 
-def test_customers_rfm_listing_filtering_sorting_and_detail(seeded_b2_db: Path) -> None:
-    """Verify Lens 2 customer listing, filters, detail views, missing ID 404 & RFM summary."""
+def test_withdrawn_customer_routes_are_absent_from_openapi_and_docs_remain(
+    seeded_b2_db: Path,
+) -> None:
+    """Keep the API docs available without publishing retired customer/RFM/segment contracts."""
     client = TestClient(create_app(Settings(_env_file=None, duckdb_path=seeded_b2_db)))
+    legacy_paths = (
+        "/api/v1/customers",
+        "/api/v1/customers/101",
+        "/api/v1/rfm/summary",
+        "/api/v1/segments/schema",
+        "/api/v1/segments/query",
+    )
+    for path in legacy_paths:
+        assert client.get(path).status_code == 404
+    assert client.post("/api/v1/segments/query", json={}).status_code == 404
 
-    # Default qualifying_only=True returns the 3 Lens 2 buyers
-    resp = client.get("/api/v1/customers?sort_by=qualifying_paid_spend&sort_order=desc")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["pagination"]["total_items"] == 3
-    assert [c["customer_id"] for c in data["items"]] == [101, 102, 103]
-    # Non-PII check: zero personal contact columns present
-    for item in data["items"]:
-        assert not (set(item.keys()) & {"email", "name", "phone", "address"})
-
-    # qualifying_only=False reveals non-qualifying identified account 104
-    all_resp = client.get("/api/v1/customers?qualifying_only=false")
-    assert all_resp.status_code == 200
-    assert all_resp.json()["pagination"]["total_items"] == 4
-    c104_row = next(r for r in all_resp.json()["items"] if r["customer_id"] == 104)
-    assert c104_row["is_lens2_qualifying_customer"] is False
-    assert c104_row["rfm_segment"] is None
-
-    # Country, repeat_only, spend filters & invalid range 422
-    fr_resp = client.get("/api/v1/customers?country=France&repeat_only=true&min_spend=20")
-    assert fr_resp.status_code == 200
-    assert [c["customer_id"] for c in fr_resp.json()["items"]] == [102]
-    assert client.get("/api/v1/customers?min_spend=100&max_spend=10").status_code == 422
-
-    # Customer detail: qualifying vs non-qualifying vs missing vs invalid path
-    d101 = client.get("/api/v1/customers/101")
-    assert d101.status_code == 200
-    assert d101.json()["rfm"] is not None
-    assert d101.json()["qualifying_paid_spend"] == pytest.approx(50.0)
-
-    d104 = client.get("/api/v1/customers/104")
-    assert d104.status_code == 200
-    assert d104.json()["is_lens2_qualifying_customer"] is False
-    assert d104.json()["active_span_days"] is None
-    assert d104.json()["rfm"] is None
-
-    assert client.get("/api/v1/customers/999999").status_code == 404
-    assert client.get("/api/v1/customers/0").status_code == 422
-
-    # RFM segment summary preserves 3 qualifying + 1 excluded account
-    rfm = client.get("/api/v1/rfm/summary")
-    assert rfm.status_code == 200
-    rj = rfm.json()
-    assert rj["qualifying_customer_count"] == 3
-    assert rj["excluded_non_qualifying_identified_count"] == 1
-    assert sum(s["customer_count"] for s in rj["segments"]) == 3
+    spec = client.get("/openapi.json").json()
+    paths = spec["paths"]
+    assert "/api/v1/overview" in paths
+    assert "/api/v1/revenue/timeseries" in paths
+    assert "/api/v1/cohorts/retention" in paths
+    assert "/api/v1/products" in paths
+    assert all(path not in paths for path in legacy_paths)
+    schema_names = set(spec["components"]["schemas"])
+    assert not schema_names & {
+        "CustomerDetailResponse",
+        "CustomerListResponse",
+        "RfmSummaryResponse",
+        "SegmentBuilderSchemaResponse",
+        "SegmentQueryRequest",
+        "SegmentQueryResponse",
+    }
+    assert client.get("/docs").status_code == 200
 
 
 def test_products_and_returns_endpoints(seeded_b2_db: Path) -> None:
@@ -347,219 +326,12 @@ def test_products_and_returns_endpoints(seeded_b2_db: Path) -> None:
     assert all(not m["is_partial_period"] for m in ret_full.json()["monthly_return_trend"])
 
 
-def test_segment_builder_valid_filters_invalid_inputs_and_injection_resistance(
-    seeded_b2_db: Path,
-) -> None:
-    """Verify segment-builder allowlists, type validation, combinators & SQLi protection."""
-    client = TestClient(create_app(Settings(_env_file=None, duckdb_path=seeded_b2_db)))
-
-    schema = client.get("/api/v1/segments/schema")
-    assert schema.status_code == 200
-    assert len(schema.json()["fields"]) == 19
-
-    # Valid AND query: France + repeat buyer -> customer 102
-    q_and = client.post(
-        "/api/v1/segments/query",
-        json={
-            "combinator": "and",
-            "filters": [
-                {"field": "primary_qualifying_country", "operator": "eq", "value": "France"},
-                {"field": "is_repeat_customer_invoice", "operator": "eq", "value": True},
-                {"field": "cohort_month", "operator": "gte", "value": "2010-01-01"},
-            ],
-        },
-    )
-    assert q_and.status_code == 200
-    assert q_and.json()["summary"]["total_customers"] == 1
-    assert [c["customer_id"] for c in q_and.json()["items"]] == [102]
-
-    # Valid OR query with IN list + numeric threshold -> all 3 qualifying customers
-    q_or = client.post(
-        "/api/v1/segments/query",
-        json={
-            "combinator": "or",
-            "filters": [
-                {"field": "primary_qualifying_country", "operator": "in", "value": ["Germany"]},
-                {"field": "monetary_spend", "operator": "gte", "value": 50},
-            ],
-            "sort_by": "customer_id",
-            "sort_order": "asc",
-        },
-    )
-    assert q_or.status_code == 200
-    assert [c["customer_id"] for c in q_or.json()["items"]] == [101, 102, 103]
-
-    # Segment pagination, empty filters, stable ordering & not_in / lt / boolean filters
-    sp1 = client.post(
-        "/api/v1/segments/query",
-        json={
-            "filters": [],
-            "sort_by": "customer_id",
-            "sort_order": "asc",
-            "page": 1,
-            "page_size": 2,
-        },
-    )
-    sp2 = client.post(
-        "/api/v1/segments/query",
-        json={
-            "filters": [],
-            "sort_by": "customer_id",
-            "sort_order": "asc",
-            "page": 2,
-            "page_size": 2,
-        },
-    )
-    assert sp1.status_code == sp2.status_code == 200
-    assert sp1.json()["pagination"]["total_items"] == 3
-    assert sp1.json()["pagination"]["total_pages"] == 2
-    assert [c["customer_id"] for c in sp1.json()["items"]] == [101, 102]
-    assert [c["customer_id"] for c in sp2.json()["items"]] == [103]
-
-    q_num_bool = client.post(
-        "/api/v1/segments/query",
-        json={
-            "combinator": "and",
-            "filters": [
-                {
-                    "field": "primary_qualifying_country",
-                    "operator": "not_in",
-                    "value": ["France", "United Kingdom"],
-                },
-                {"field": "monetary_spend", "operator": "lt", "value": 25},
-                {"field": "is_repeat_customer_invoice", "operator": "eq", "value": False},
-            ],
-            "sort_by": "rfm_score_sum",
-            "sort_order": "desc",
-        },
-    )
-    assert q_num_bool.status_code == 200
-    assert [c["customer_id"] for c in q_num_bool.json()["items"]] == [103]
-
-    # Reject invalid fields, operators, sort keys, oversized IN lists, max filters & bad types
-    invalid_payloads = [
-        {"filters": [{"field": "customer_id", "operator": "eq", "value": 101}]},
-        {"filters": [{"field": "unknown_col; DROP TABLE x", "operator": "eq", "value": 1}]},
-        {"filters": [{"field": "primary_qualifying_country", "operator": "gt", "value": "A"}]},
-        {"filters": [{"field": "is_repeat_customer_invoice", "operator": "gt", "value": True}]},
-        {"filters": [{"field": "is_repeat_customer_invoice", "operator": "eq", "value": "yes"}]},
-        {"filters": [{"field": "monetary_spend", "operator": "eq", "value": True}]},
-        {"filters": [{"field": "monetary_spend", "operator": "eq", "value": "50"}]},
-        {"filters": [{"field": "cohort_month", "operator": "gte", "value": "2010-99-01"}]},
-        {"filters": [{"field": "cohort_month", "operator": "gte", "value": 20100101}]},
-        {"filters": [{"field": "primary_qualifying_country", "operator": "in", "value": []}]},
-        {
-            "filters": [
-                {
-                    "field": "primary_qualifying_country",
-                    "operator": "in",
-                    "value": [f"Country_{i}" for i in range(51)],
-                }
-            ]
-        },
-        {
-            "filters": [
-                {"field": "monetary_spend", "operator": "gte", "value": i} for i in range(16)
-            ]
-        },
-        {"filters": [], "sort_by": "customer_id; DROP TABLE x"},
-        {"filters": [], "sort_order": "sideways"},
-        {"filters": [], "page": 0},
-        {"filters": [], "page_size": 501},
-    ]
-    for payload in invalid_payloads:
-        assert client.post("/api/v1/segments/query", json=payload).status_code == 422
-
-    # SQL injection payloads in scalar & IN-list bind parameters execute safely
-    inj_resp = client.post(
-        "/api/v1/segments/query",
-        json={
-            "filters": [
-                {
-                    "field": "primary_qualifying_country",
-                    "operator": "eq",
-                    "value": "France' OR '1'='1; DROP TABLE marts.mart_rfm_customer_segments; --",
-                }
-            ]
-        },
-    )
-    assert inj_resp.status_code == 200
-    assert inj_resp.json()["summary"]["total_customers"] == 0
-
-    inj_in = client.post(
-        "/api/v1/segments/query",
-        json={
-            "filters": [
-                {
-                    "field": "primary_qualifying_country",
-                    "operator": "in",
-                    "value": ["France' OR '1'='1", "Germany"],
-                }
-            ]
-        },
-    )
-    assert inj_in.status_code == 200
-    assert [c["customer_id"] for c in inj_in.json()["items"]] == [103]
-    assert client.get("/api/v1/rfm/summary").status_code == 200
-
-
-def test_segment_builder_nullable_active_span_days(seeded_b2_db: Path, tmp_path: Path) -> None:
-    """Ensure NULL active_span_days in segment results serializes as null without TypeError."""
-    isolated_db = tmp_path / "null_span_segment.duckdb"
-    shutil.copy2(seeded_b2_db, isolated_db)
-    with duckdb_connection(isolated_db) as conn:
-        conn.execute(
-            "UPDATE marts.mart_rfm_customer_segments "
-            "SET active_span_days = NULL WHERE customer_id = 103"
-        )
-
-    client = TestClient(create_app(Settings(_env_file=None, duckdb_path=isolated_db)))
-    resp = client.post(
-        "/api/v1/segments/query",
-        json={"filters": [], "sort_by": "customer_id", "sort_order": "asc"},
-    )
-    assert resp.status_code == 200
-    by_id = {row["customer_id"]: row for row in resp.json()["items"]}
-    assert by_id[103]["active_span_days"] is None
-    assert isinstance(by_id[101]["active_span_days"], int)
-
-
-def test_pagination_error_sanitization_and_ts_contracts(seeded_b2_db: Path, tmp_path: Path) -> None:
-    """Verify stable page traversal, missing-RFM 503, sanitized errors & TS schema parity."""
-    client = TestClient(create_app(Settings(_env_file=None, duckdb_path=seeded_b2_db)))
-
-    # Multi-page deterministic ordering without overlaps
-    p1 = client.get("/api/v1/customers?sort_by=customer_id&sort_order=asc&page=1&page_size=2")
-    p2 = client.get("/api/v1/customers?sort_by=customer_id&sort_order=asc&page=2&page_size=2")
-    p3 = client.get("/api/v1/customers?sort_by=customer_id&sort_order=asc&page=3&page_size=2")
-    assert p1.status_code == p2.status_code == p3.status_code == 200
-    j1, j2, j3 = p1.json(), p2.json(), p3.json()
-    assert j1["pagination"] == {
-        "page": 1,
-        "page_size": 2,
-        "total_items": 3,
-        "total_pages": 2,
-        "has_next": True,
-        "has_previous": False,
-    }
-    assert j2["pagination"]["has_next"] is False
-    assert j2["pagination"]["has_previous"] is True
-    assert [r["customer_id"] for r in j1["items"]] == [101, 102]
-    assert [r["customer_id"] for r in j2["items"]] == [103]
-    assert j3["items"] == []
-    assert client.get("/api/v1/customers?page=0").status_code == 422
-    assert client.get("/api/v1/customers?page_size=501").status_code == 422
-
-    # Unbuilt RFM tables return 503 cleanly
-    no_rfm_db = tmp_path / "no_rfm.duckdb"
-    _build_batch2_api_fixture(no_rfm_db, include_rfm=False)
-    no_rfm_client = TestClient(create_app(Settings(_env_file=None, duckdb_path=no_rfm_db)))
-    assert no_rfm_client.get("/api/v1/rfm/summary").status_code == 503
-
+def test_error_sanitization_and_ts_contracts(seeded_b2_db: Path, tmp_path: Path) -> None:
+    """Verify sanitized read errors and generated TypeScript/OpenAPI parity."""
     # Error responses never leak filesystem paths, SQL strings, or tracebacks
     secret_missing = tmp_path / "secret_dir_marker" / "hidden.duckdb"
     missing_client = TestClient(create_app(Settings(_env_file=None, duckdb_path=secret_missing)))
-    err_503 = missing_client.get("/api/v1/customers").json()
+    err_503 = missing_client.get("/api/v1/products").json()
     assert err_503["error_code"] == "database_unavailable"
     assert "secret_dir_marker" not in err_503["detail"]
     assert "hidden.duckdb" not in err_503["detail"]
@@ -573,7 +345,7 @@ def test_pagination_error_sanitization_and_ts_contracts(seeded_b2_db: Path, tmp_
     app_err.dependency_overrides[get_analytics_repository] = lambda: AnalyticsRepository(
         _ExplodingConn()  # type: ignore[arg-type]
     )
-    err_db = TestClient(app_err).get("/api/v1/customers").json()
+    err_db = TestClient(app_err).get("/api/v1/products").json()
     assert err_db["error_code"] == "marts_not_ready"
     assert "SELECT" not in err_db["detail"]
     assert "private_table" not in err_db["detail"]
@@ -582,13 +354,11 @@ def test_pagination_error_sanitization_and_ts_contracts(seeded_b2_db: Path, tmp_
     app_unhandled = create_app(Settings(_env_file=None, duckdb_path=seeded_b2_db))
 
     class _UnexpectedBoomRepo:
-        def get_rfm_summary(self) -> object:
+        def get_executive_overview(self) -> object:
             raise RuntimeError("boom SELECT * FROM secret_path")
 
     app_unhandled.dependency_overrides[get_analytics_repository] = lambda: _UnexpectedBoomRepo()
-    err_500_resp = TestClient(app_unhandled, raise_server_exceptions=False).get(
-        "/api/v1/rfm/summary"
-    )
+    err_500_resp = TestClient(app_unhandled, raise_server_exceptions=False).get("/api/v1/overview")
     assert err_500_resp.status_code == 500
     assert err_500_resp.json()["error_code"] == "internal_server_error"
     assert "secret_path" not in err_500_resp.text

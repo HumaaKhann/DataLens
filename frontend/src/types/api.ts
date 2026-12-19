@@ -69,102 +69,6 @@ export interface CohortSummaryItem {
   m12_retention_rate: number | null;
 }
 
-/** Non-PII customer lifetime summary plus optional Lens 2 RFM details. */
-export interface CustomerDetailResponse {
-  customer_id: number;
-  is_lens2_qualifying_customer: boolean;
-  primary_qualifying_country: string | null;
-  is_multi_country_customer: boolean;
-  qualifying_paid_multi_country_customer: boolean;
-  cohort_month: string | null;
-  first_any_transaction_at: string | null;
-  last_any_transaction_at: string | null;
-  first_qualifying_purchase_at: string | null;
-  last_qualifying_purchase_at: string | null;
-  first_qualifying_date: string | null;
-  last_qualifying_date: string | null;
-  as_of_cutoff_date: string;
-  qualifying_paid_invoice_count: number;
-  qualifying_event_timestamp_count: number;
-  qualifying_purchase_day_count: number;
-  qualifying_paid_line_count: number;
-  qualifying_units_purchased: number;
-  qualifying_paid_spend: number;
-  customer_qualifying_aov: number | null;
-  merchandise_cancellation_line_count: number;
-  merchandise_cancellation_invoice_count: number;
-  merchandise_cancellation_value: number;
-  identified_net_merchandise_revenue: number;
-  identified_operational_line_count: number;
-  identified_operational_charge_value: number;
-  total_deduped_line_count: number;
-  cancellation_line_count: number;
-  active_span_days: number | null;
-  is_repeat_customer_invoice: boolean;
-  is_repeat_customer_timestamp: boolean;
-  is_repeat_customer_day: boolean;
-  is_active_trailing_90d_at_cutoff: boolean;
-  rfm?: CustomerRfmInfo | null;
-}
-
-/** Non-PII customer-level lifetime & RFM metrics row. */
-export interface CustomerListItem {
-  customer_id: number;
-  is_lens2_qualifying_customer: boolean;
-  primary_qualifying_country: string | null;
-  cohort_month: string | null;
-  first_qualifying_date: string | null;
-  last_qualifying_date: string | null;
-  recency_days: number | null;
-  qualifying_paid_invoice_count: number;
-  qualifying_paid_line_count: number;
-  qualifying_units_purchased: number;
-  qualifying_paid_spend: number;
-  customer_qualifying_aov: number | null;
-  merchandise_cancellation_invoice_count: number;
-  merchandise_cancellation_value: number;
-  identified_net_merchandise_revenue: number;
-  active_span_days: number | null;
-  is_repeat_customer_invoice: boolean;
-  is_active_trailing_90d_at_cutoff: boolean;
-  rfm_segment?: string | null;
-  r_score?: number | null;
-  f_score?: number | null;
-  m_score?: number | null;
-  rfm_score_sum?: number | null;
-  rfm_code?: string | null;
-}
-
-/** Paginated customer directory with filter summary. */
-export interface CustomerListResponse {
-  qualifying_only: boolean;
-  country: string | null;
-  rfm_segment: string | null;
-  repeat_only: boolean | null;
-  active_trailing_90d: boolean | null;
-  min_spend: number | null;
-  max_spend: number | null;
-  sort_by: string;
-  sort_order: string;
-  pagination: PaginationMeta;
-  items: CustomerListItem[];
-}
-
-/** RFM behavioral scoring and segment assignment (present for Lens 2 buyers). */
-export interface CustomerRfmInfo {
-  recency_days: number;
-  frequency_orders: number;
-  frequency_timestamps: number;
-  monetary_spend: number;
-  r_score: number;
-  f_score: number;
-  m_score: number;
-  rfm_score_sum: number;
-  rfm_code: string;
-  rfm_segment: string;
-  monetary_share_of_lens2: number | null;
-}
-
 /** Consistent error envelope returned for 4xx/5xx API failures. */
 export interface ErrorResponse {
   detail: string;
@@ -471,108 +375,6 @@ export interface RevenueTotalsSummary {
   period_lens2_aov: number | null;
 }
 
-/** Single behavioral segment summary from mart_rfm_segment_summary. */
-export interface RfmSegmentSummaryItem {
-  rfm_segment: string;
-  customer_count: number;
-  customer_share: number | null;
-  total_qualifying_orders: number;
-  order_share: number | null;
-  total_monetary_spend: number;
-  spend_share: number | null;
-  min_recency_days: number;
-  avg_recency_days: number | null;
-  median_recency_days: number | null;
-  max_recency_days: number;
-  min_frequency_orders: number;
-  avg_frequency_orders: number | null;
-  median_frequency_orders: number | null;
-  max_frequency_orders: number;
-  min_monetary_spend: number;
-  avg_monetary_spend: number | null;
-  median_monetary_spend: number | null;
-  max_monetary_spend: number;
-  trailing_90d_active_customers: number;
-  single_order_customers: number;
-}
-
-/** Complete Phase 5 Task 5.4 RFM segment breakdown over Lens 2 buyers. */
-export interface RfmSummaryResponse {
-  qualifying_customer_count: number;
-  excluded_non_qualifying_identified_count: number;
-  total_qualifying_orders: number;
-  total_qualifying_spend: number;
-  segment_count: number;
-  segments: RfmSegmentSummaryItem[];
-}
-
-/** Discovery schema listing allowlisted fields, operators & filter limits. */
-export interface SegmentBuilderSchemaResponse {
-  max_filters: number;
-  max_in_list_items: number;
-  max_page_size: number;
-  fields: SegmentFieldSpec[];
-}
-
-/** Top country breakdown within the matched customer segment. */
-export interface SegmentCountryBreakdownItem {
-  country: string;
-  customer_count: number;
-  total_spend: number;
-}
-
-/** Client discovery metadata for one allowlisted segment-builder field. */
-export interface SegmentFieldSpec {
-  field: "recency_days" | "frequency_orders" | "monetary_spend" | "customer_qualifying_aov" | "merchandise_cancellation_value" | "identified_net_merchandise_revenue" | "active_span_days" | "r_score" | "f_score" | "m_score" | "rfm_score_sum" | "primary_qualifying_country" | "rfm_segment" | "rfm_code" | "cohort_month" | "first_qualifying_date" | "last_qualifying_date" | "is_repeat_customer_invoice" | "is_active_trailing_90d_at_cutoff";
-  value_type: "number" | "string" | "date" | "boolean";
-  allowed_operators: ("eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "in" | "not_in")[];
-}
-
-/** Single validated predicate mapping strictly to allowlisted fields and operators. */
-export interface SegmentFilterRule {
-  field: "recency_days" | "frequency_orders" | "monetary_spend" | "customer_qualifying_aov" | "merchandise_cancellation_value" | "identified_net_merchandise_revenue" | "active_span_days" | "r_score" | "f_score" | "m_score" | "rfm_score_sum" | "primary_qualifying_country" | "rfm_segment" | "rfm_code" | "cohort_month" | "first_qualifying_date" | "last_qualifying_date" | "is_repeat_customer_invoice" | "is_active_trailing_90d_at_cutoff";
-  operator: "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "in" | "not_in";
-  value: boolean | number | string | (number | string)[];
-}
-
-/** Validated segment-builder request executed over Lens 2 RFM customer records. */
-export interface SegmentQueryRequest {
-  combinator?: "and" | "or";
-  filters?: SegmentFilterRule[];
-  sort_by?: "monetary_spend" | "frequency_orders" | "recency_days" | "identified_net_merchandise_revenue" | "rfm_score_sum" | "customer_id";
-  sort_order?: "asc" | "desc";
-  page?: number;
-  page_size?: number;
-}
-
-/** Segment-builder aggregate summary, top country split & paginated matching customers. */
-export interface SegmentQueryResponse {
-  combinator: "and" | "or";
-  filters: SegmentFilterRule[];
-  sort_by: string;
-  sort_order: string;
-  summary: SegmentSummaryMetrics;
-  top_countries: SegmentCountryBreakdownItem[];
-  pagination: PaginationMeta;
-  items: CustomerListItem[];
-}
-
-/** Aggregate KPI summary across all customers matching the validated segment definition. */
-export interface SegmentSummaryMetrics {
-  total_customers: number;
-  customer_share_of_qualifying: number | null;
-  total_orders: number;
-  total_spend: number;
-  spend_share_of_qualifying: number | null;
-  total_net_revenue: number;
-  avg_recency_days: number | null;
-  median_recency_days: number | null;
-  avg_frequency_orders: number | null;
-  avg_monetary_spend: number | null;
-  trailing_90d_active_count: number;
-  repeat_customer_count: number;
-}
-
 /** StockCode taxonomy category reconciliation isolating merchandise from non-merch. */
 export interface SkuCategoryAuditItem {
   stock_code_category: string;
@@ -605,17 +407,12 @@ export const API_ENDPOINTS = {
   "/api/v1/cohorts/monthly-retention": "/api/v1/cohorts/monthly-retention",
   "/api/v1/cohorts/retention": "/api/v1/cohorts/retention",
   "/api/v1/cohorts/{cohort_year_month}": "/api/v1/cohorts/{cohort_year_month}",
-  "/api/v1/customers": "/api/v1/customers",
-  "/api/v1/customers/{customer_id}": "/api/v1/customers/{customer_id}",
   "/api/v1/overview": "/api/v1/overview",
   "/api/v1/products": "/api/v1/products",
   "/api/v1/products/returns/summary": "/api/v1/products/returns/summary",
   "/api/v1/products/{stock_code}": "/api/v1/products/{stock_code}",
   "/api/v1/revenue/seasonality": "/api/v1/revenue/seasonality",
   "/api/v1/revenue/timeseries": "/api/v1/revenue/timeseries",
-  "/api/v1/rfm/summary": "/api/v1/rfm/summary",
-  "/api/v1/segments/query": "/api/v1/segments/query",
-  "/api/v1/segments/schema": "/api/v1/segments/schema",
   "/health": "/health",
   "/health/ready": "/health/ready",
 } as const;
