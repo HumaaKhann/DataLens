@@ -4,7 +4,7 @@ DataLens is a commercial and customer analytics application built on the UCI **O
 
 ---
 
-## Business Problem
+## Business Problem##
 
 Transactional retail spreadsheets commonly mix valid guest checkouts, credit-note cancellations (`C*` invoices), shipping/fee/manual charges (`POST`, `DOT`, `M`, `AMAZONFEE`), test records (`TEST001`/`TEST002`), bad-debt adjustments (`A*`), zero-price write-offs, and cross-sheet overlap rows into a single table. In Online Retail II specifically:
 
@@ -240,7 +240,7 @@ Core endpoints:
 - `GET /api/v1/cohorts/retention`, `/cohorts/monthly-retention`, `/cohorts/{cohort_year_month}` — Cohort matrix, horizon decay, and single-cohort trajectory
 - `GET /api/v1/products`, `/products/{stock_code}`, `/products/returns/summary` — SKU revenue vs. C-cancellation exposure and StockCode taxonomy reconciliation
 
-See [docs/architecture/phase7_batch1_api.md](docs/architecture/phase7_batch1_api.md) for active request/response contracts. The Phase 7 Batch 2 notes document retired endpoints for historical context; they are not part of the live OpenAPI contract.
+See [docs/architecture/phase7_batch1_api.md](docs/architecture/phase7_batch1_api.md) and [docs/architecture/phase7_batch2_api.md](docs/architecture/phase7_batch2_api.md) for request/response contracts.
 
 ---
 
